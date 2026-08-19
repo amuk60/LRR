@@ -61,6 +61,30 @@ export function toSeed(seed) {
   return h >>> 0;
 }
 
+// 세션 안에서 몇 번째 추천인지 세는 카운터.
+// 시드를 "누가 만드나"가 어느 문서에도 없어서 여기서 공급한다.
+// F 가 상수 시드를 넘기면 [골라줘] 를 몇 번 눌러도 같은 집만 나온다(AC-10 실패).
+// Math.random() 은 금지이므로, 부를 때마다 증가하는 카운터를 시드로 쓴다.
+let seedCounter = 0;
+
+/**
+ * 다음 추천에 쓸 시드. 부를 때마다 다르다.
+ *
+ * 시드를 사람이 읽는 말로 만들어 두면(예: "session#3") 로그만 보고
+ * 몇 번째 추천이었는지 되짚을 수 있고, 그 값을 그대로 넣어 재현할 수 있다.
+ *
+ * @param {string} [base='session'] 시드 앞에 붙일 말
+ * @returns {string} 예: "session#0", "session#1"
+ */
+export function nextSeed(base = 'session') {
+  return `${base}#${seedCounter++}`;
+}
+
+/** 카운터를 0 으로. 테스트가 같은 수열을 다시 얻을 때 쓴다. */
+export function resetSeedCounter() {
+  seedCounter = 0;
+}
+
 /**
  * 점수순 상위 K개만 남긴다. (D2)
  *
@@ -111,19 +135,23 @@ export function topK(scoredCandidates, k = TOP_K) {
  *
  * @param {ScoredCandidate[]} top 이미 줄 세운 후보들
  * @param {number} [temp=1] 모드 프리셋이 준 온도. 0 이하면 1 로 본다
+ * @param {number} [scale=SOFTMAX_SCALE] 몇 점 차이를 큰 차이로 볼지.
+ *        평소에는 건드리지 않는다. 진단 도구가 상수를 안 고치고
+ *        여러 값을 시험해 보려고 열어 둔 문이다(demo.html 부록 3)
  * @returns {number[]} top 과 같은 길이, 합이 1 인 확률
  */
-export function softmaxProbs(top, temp = 1) {
+export function softmaxProbs(top, temp = 1, scale = SOFTMAX_SCALE) {
   const list = Array.isArray(top) ? top : [];
   if (list.length === 0) return [];
 
   const t = Number.isFinite(temp) && temp > 0 ? temp : 1;
+  const s = Number.isFinite(scale) && scale > 0 ? scale : SOFTMAX_SCALE;
   const totals = list.map((c) => (Number.isFinite(c && c.total) ? c.total : -Infinity));
   const max = Math.max(...totals);
   if (!Number.isFinite(max)) return list.map(() => 1 / list.length);
 
   const weights = totals.map((v) =>
-    Number.isFinite(v) ? Math.exp((v - max) / (t * SOFTMAX_SCALE)) : 0);
+    Number.isFinite(v) ? Math.exp((v - max) / (t * s)) : 0);
   const sum = weights.reduce((a, b) => a + b, 0);
   if (!(sum > 0)) return list.map(() => 1 / list.length);
 
@@ -210,6 +238,43 @@ export function sumBreakdown(breakdown) {
  * @param {object} ctx travel/filters.js 의 FilterCtx
  * @returns {{step:string, newCtx:object}[]} 앞에서부터 시도할 완화안
  */
+/**
+ * 후보가 충분해질 때까지 완화안을 앞에서부터 적용한다.
+ *
+ * 후보가 1곳 나왔다고 멈추면 대안이 0~1곳뿐이라 AC-20(대안 2곳 이상)이 깨진다.
+ * 그래서 "추천 1곳 + 대안 2곳 = 3곳"이 될 때까지 계속 푼다.
+ * 다 풀어도 모자라면, 그때까지 가장 많이 나온 것을 쓴다 — 화면을 비우지 않는다.
+ *
+ * hardFilter 를 직접 부르지 않고 filterFn 으로 받는 이유:
+ * travel/ 은 남의 폴더다. 여기서 import 하면 pick/ 이 travel/ 에 묶인다.
+ * 부르는 쪽(shared/pipeline.js)이 넣어 주면 이 파일은 아무것도 몰라도 된다.
+ *
+ * @param {object} ctx FilterCtx
+ * @param {(ctx:object) => object[]} filterFn 하드필터. ctx 를 받아 통과 후보를 준다
+ * @param {number} [need=3] 이만큼 모이면 멈춘다 (추천 1 + 대안 2)
+ * @returns {{candidates:object[], steps:{step:string,newCtx:object}[],
+ *            appliedStep:object|null, appliedIndex:number, ctx:object}}
+ */
+export function relaxUntilEnough(ctx, filterFn, need = 1 + ALT_COUNT) {
+  const first = filterFn(ctx) || [];
+  if (first.length >= need) {
+    return { candidates: first, steps: [], appliedStep: null, appliedIndex: -1, ctx };
+  }
+
+  const steps = suggestRelaxation(ctx);
+  let best = first, bestCtx = ctx, bestStep = null, bestIndex = -1;
+
+  for (let i = 0; i < steps.length; i++) {
+    const got = filterFn(steps[i].newCtx) || [];
+    if (got.length > best.length) {
+      best = got; bestCtx = steps[i].newCtx; bestStep = steps[i]; bestIndex = i;
+    }
+    if (best.length >= need) break;
+  }
+
+  return { candidates: best, steps, appliedStep: bestStep, appliedIndex: bestIndex, ctx: bestCtx };
+}
+
 export function suggestRelaxation(ctx) {
   const base = (ctx && typeof ctx === 'object') ? ctx : {};
   const steps = [];

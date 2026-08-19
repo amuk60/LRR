@@ -809,3 +809,321 @@
       `  ${mark(relaxBad === 0, `전부 1단계 이상 제안 + 문구 존재 (위반 ${relaxBad}건)`)}`;
   };
 </script>
+
+<h2>부록 2. travel/ 실연동 점검 (계약이 진짜 맞는지)</h2>
+<p>
+  지금까지의 데모는 하드필터를 <em>흉내</em> 냈다. 여기서는 트랙 B가 실제로 올린
+  <code>travel/filters.js</code> 의 <code>hardFilter</code> 를 그대로 불러서
+  <strong>hardFilter → 점수 → rankAndPick</strong> 을 통째로 돌린다.
+  계약이 어긋나 있으면 통합 당일이 아니라 지금 터진다.
+</p>
+<p>
+  ※ <code>score/</code> 가 아직 없어서 점수는 자리만 채운 더미다(이동시간이 짧을수록 높은 점수).
+  <code>restaurants/data.js</code> 도 없어서 식당은 이 파일 안에 손으로 적었다.
+</p>
+<p>
+  <label>이동수단
+    <select id="tp"><option value="walk">도보</option><option value="bike">자전거</option><option value="car">자차</option></select>
+  </label>
+  <label>최대 <input id="mm" type="number" value="10" style="width:70px"></label>분
+  <label>편식 <input id="dis" value="양고기" style="width:110px"></label>
+</p>
+<p>
+  <button id="chain">전체 체인 돌리기</button>
+  <button id="chainZero">후보 0개로 만들어 완화까지</button>
+  <button id="chainPrice">★ 가격대 완화가 실제로 먹히는지</button>
+</p>
+<pre id="outi">버튼을 누르세요. (travel/filters.js 가 없으면 안내가 뜬다)</pre>
+
+<script type="module">
+  import { rankAndPick, relaxUntilEnough, sumBreakdown, ALT_COUNT } from './rank.js';
+
+  const $ = (id) => document.getElementById(id);
+  const outi = $('outi');
+  const mark = (ok, l) => ok ? `<span class="ok">PASS</span> — ${l}` : `<span class="bad">FAIL</span> — ${l}`;
+  const warn = (l) => `<span class="bad">주의</span> — ${l}`;
+
+  // 학교 근처라고 가정한 좌표. restaurants/data.js 가 오면 통째로 갈아끼운다.
+  const HERE = { lat: 37.3000, lng: 127.1000 };
+  const at = (dLat, dLng) => ({ lat: HERE.lat + dLat, lng: HERE.lng + dLng });
+
+  const POOL = [
+    { id: 'r-01', name: '학관 분식',    category: '분식', sub_category: '김밥',   price_level: 1, ...at(0.002, 0.001), open_hours: [[8, 21]],  closed_days: [],      tags: [] },
+    { id: 'r-02', name: '멘야 하나비',  category: '일식', sub_category: '라멘',   price_level: 2, ...at(0.004, 0.002), open_hours: [[11, 21]], closed_days: [],      tags: ['기름진'] },
+    { id: 'r-03', name: '양평해장국',   category: '한식', sub_category: '국밥',   price_level: 2, ...at(0.006, 0.003), open_hours: [[0, 24]],  closed_days: [],      tags: ['해장'] },
+    { id: 'r-04', name: '왕산곱창',     category: '한식', sub_category: '곱창',   price_level: 3, ...at(0.009, 0.004), open_hours: [[16, 23]], closed_days: [],      tags: ['기름진'] },
+    { id: 'r-05', name: '진짜루',       category: '중식', sub_category: '짜장면', price_level: 1, ...at(0.007, 0.005), open_hours: [[10, 21]], closed_days: ['tue'], tags: [] },
+    { id: 'r-06', name: '양고기 명가',  category: '한식', sub_category: '양고기', price_level: 3, ...at(0.003, 0.002), open_hours: [[11, 22]], closed_days: [],      tags: ['기름진'] },
+    { id: 'r-07', name: '바다회집',     category: '한식', sub_category: '해산물', price_level: 3, ...at(0.005, 0.004), open_hours: [[11, 22]], closed_days: [],      tags: [] },
+    { id: 'r-08', name: '고기굽는남자', category: '한식', sub_category: '삼겹살', price_level: 2, ...at(0.012, 0.008), open_hours: [[11, 23]], closed_days: [],      tags: ['기름진'] },
+    { id: 'r-09', name: '스시 마루',    category: '일식', sub_category: '스시',   price_level: 3, ...at(0.020, 0.010), open_hours: [[11, 21]], closed_days: [],      tags: [] },
+  ];
+
+  // score/ 자리를 채우는 더미. 계약(= {total, breakdown})만 지킨다.
+  const scoreCandidate = (c) => {
+    const time = Math.max(0, Math.round(50 - c.estimated_minutes * 3));
+    const taste = (c.id.charCodeAt(3) * 7) % 30;
+    const price = (4 - c.price_level) * 5;
+    const breakdown = [
+      { label: '취향 일치', value: taste },
+      { label: `${Math.round(c.estimated_minutes)}분`, value: time },
+      { label: '가격대', value: price },
+    ];
+    return { total: breakdown.reduce((a, l) => a + l.value, 0), breakdown };
+  };
+
+  const buildCtx = (over = {}) => ({
+    userLat: HERE.lat, userLng: HERE.lng,
+    transport: $('tp').value,
+    maxMinutes: Number($('mm').value) || 10,
+    nowHour: 12, nowDay: 'mon', mode: 'hungry',
+    dislikedSubCategories: $('dis').value.split(',').map((s) => s.trim()).filter(Boolean),
+    sessionRejectedCategories: [], sessionRejectedSubCategories: [],
+    closedTodayIds: [], recentVisitStoreIds7d: [],
+    priceLevels: [1, 2],
+    ...over,
+  });
+
+  // travel/ 은 남의 폴더라 정적 import 하지 않는다 — 아직 없을 수도 있으니 눌렀을 때만 가져온다.
+  async function loadHardFilter() {
+    try {
+      const m = await import('../travel/filters.js');
+      if (typeof m.hardFilter !== 'function') throw new Error('hardFilter 를 export 하지 않음');
+      return m.hardFilter;
+    } catch (e) {
+      outi.innerHTML =
+        `travel/filters.js 를 불러오지 못했습니다.\n  ${e.message}\n\n` +
+        `아직 트랙 B 파일이 이 브랜치에 없거나, 계약이 바뀌었을 수 있습니다.\n` +
+        `(이 섹션만 안 될 뿐, 위의 D1~D9 는 그대로 돕니다)`;
+      return null;
+    }
+  }
+
+  const line = (c) => `${c.id} ${c.name.padEnd(8)} ${String(c.total).padStart(3)}점  ${c.estimated_minutes.toFixed(1)}분`;
+
+  $('chain').onclick = async () => {
+    const hardFilter = await loadHardFilter(); if (!hardFilter) return;
+    const ctx = buildCtx();
+    const passed = hardFilter(POOL, ctx).map((c) => ({ ...c, ...scoreCandidate(c) }));
+    const r = rankAndPick(passed, 5, '2026-08-20', 0.7);
+
+    outi.innerHTML =
+      `hardFilter(${POOL.length}곳, 최대 ${ctx.maxMinutes}분/${ctx.transport}) → 통과 ${passed.length}곳\n` +
+      passed.map((c) => '  ' + line(c)).join('\n') + '\n\n' +
+      (r.picked
+        ? `추천 : ${line(r.picked)}\n대안 : ${r.alternatives.map(line).join('\n       ')}\n\n` +
+          r.picked.breakdown.map((l) => `   ${l.value > 0 ? '+' : ''}${l.value}  ${l.label}`).join('\n') + '\n\n'
+        : '추천 없음\n\n') +
+      [[passed.every((c) => 'estimated_minutes' in c), 'hardFilter 가 estimated_minutes 를 붙여 준다 (계약대로)'],
+       [passed.every((c) => c.estimated_minutes <= ctx.maxMinutes), `모든 후보가 ${ctx.maxMinutes}분 이내 (AC-02)`],
+       [!passed.some((c) => ctx.dislikedSubCategories.includes(c.sub_category)), `편식 [${ctx.dislikedSubCategories}] 0곳 (AC-01)`],
+       [!r.picked || r.top.includes(r.picked), 'rankAndPick 이 hardFilter 출력물을 그대로 소화'],
+       [!r.picked || Math.abs(sumBreakdown(r.picked.breakdown) - r.picked.total) <= 1, '카드 합계 = 총점 (AC-05)'],
+       [!r.picked || r.alternatives.length === Math.min(ALT_COUNT, passed.length - 1), `대안 ${r.alternatives.length}곳`]]
+        .map(([o, l]) => mark(o, l)).join('\n');
+  };
+
+  $('chainZero').onclick = async () => {
+    const hardFilter = await loadHardFilter(); if (!hardFilter) return;
+    const ctx = buildCtx({ maxMinutes: 2, sessionRejectedCategories: ['중식'] });   // 2분이면 아무 데도 못 간다
+    const filterFn = (c) => hardFilter(POOL, c);
+    const res = relaxUntilEnough(ctx, filterFn);
+    const scored = res.candidates.map((c) => ({ ...c, ...scoreCandidate(c) }));
+    const r = scored.length ? rankAndPick(scored, 5, '2026-08-20', 0.7) : { picked: null, alternatives: [] };
+
+    outi.innerHTML =
+      `처음 조건: 최대 ${ctx.maxMinutes}분 → 통과 ${filterFn(ctx).length}곳\n\n` +
+      `완화안 ${res.steps.length}개:\n` +
+      res.steps.map((s, i) =>
+        `  ${i + 1}. ${s.step}  → ${filterFn(s.newCtx).length}곳${i === res.appliedIndex ? '   ← 여기서 충분해짐' : ''}`).join('\n') +
+      `\n\n추천 : ${r.picked ? line(r.picked) : '없음'}\n` +
+      `대안 : ${r.alternatives.map(line).join('\n       ') || '없음'}\n\n` +
+      [[res.steps.length > 0, '후보 0개일 때 완화안이 나온다 (AC-20)'],
+       [r.alternatives.length >= 2, `대안 ${r.alternatives.length}곳 (2곳 이상)`],
+       [res.steps.every((s) => JSON.stringify(s.newCtx.dislikedSubCategories) === JSON.stringify(ctx.dislikedSubCategories)),
+         '★ 편식은 어느 단계에서도 안 풀린다 (AC-16/20)'],
+       [![r.picked, ...r.alternatives].filter(Boolean).some((c) => ctx.dislikedSubCategories.includes(c.sub_category)),
+         '★ 실제 필터를 거쳐도 편식 가게가 안 나온다']]
+        .map(([o, l]) => mark(o, l)).join('\n');
+  };
+
+  // 스펙 7장의 완화 ②단계가 실제 hardFilter 에 먹히는지 — 지금은 안 먹힌다
+  $('chainPrice').onclick = async () => {
+    const hardFilter = await loadHardFilter(); if (!hardFilter) return;
+    const withPrice = buildCtx({ maxMinutes: 30, priceLevels: [1] });
+    const noPrice = { ...withPrice, priceLevels: [] };
+    const a = hardFilter(POOL, withPrice), b = hardFilter(POOL, noPrice);
+    const changed = a.length !== b.length;
+
+    outi.innerHTML =
+      `가격대 [1] 로 제한  → 통과 ${a.length}곳  (${a.map((c) => `${c.id}:${c.price_level}`).join(' ')})\n` +
+      `가격대 해제        → 통과 ${b.length}곳  (${b.map((c) => `${c.id}:${c.price_level}`).join(' ')})\n\n` +
+      (changed
+        ? mark(true, 'travel/filters.js 가 가격대를 하드필터로 쓴다 — 완화 ②단계가 실제로 동작한다')
+        : warn('두 결과가 같다. travel/filters.js 에 <strong>가격대 하드필터가 없다.</strong>\n' +
+               '        스펙 7장은 완화 ②를 "가격대 해제"로 규정하는데, 지금 이 단계는 후보 수를 못 바꾼다.\n' +
+               '        판단이 필요하다: (a) 트랙 B 가 가격대 하드필터를 추가하거나,\n' +
+               '        (b) 가격대는 점수(Price 항)로만 쓰고 완화 ②의 뜻을 "Price 가중치 0" 으로 바꾸거나.\n' +
+               '        pick/ 은 어느 쪽이든 한 줄만 고치면 된다.'));
+  };
+</script>
+
+<h2>부록 3. score/ 연동 진단 (AC-10 이 실제 점수에서 통과하나)</h2>
+<p>
+  <code>SOFTMAX_SCALE = 20</code> 은 <strong>내가 만든 더미 점수</strong> 기준으로 정한 값이다.
+  실제 점수에서 1위가 2위를 크게 앞서면 뽑기가 1순위로 쏠려 AC-10(30회에 3종↑·최다 0.6↓)이 깨진다.
+  트랙 C가 나온 뒤에 발견하면 늦으므로, 점수만 있으면 <strong>지금 판정</strong>할 수 있게 해 둔다.
+</p>
+<p>
+  점수 목록 (쉼표나 줄바꿈으로 구분, 5개 이상 권장)<br>
+  <textarea id="dgIn" rows="3" style="width:100%; font-family:inherit;">92, 88, 79, 71, 71, 64</textarea>
+</p>
+<p>
+  <button id="dgRun">이 점수로 진단</button>
+  <button id="dgScore">score/score.js 에서 직접 가져오기</button>
+  <button id="dgSolo">독주 케이스 예시 넣기</button>
+</p>
+<pre id="outd">점수를 넣고 [이 점수로 진단] 을 누르세요.</pre>
+
+<script type="module">
+  import { softmaxProbs, topK, sumBreakdown, SOFTMAX_SCALE, TOP_K } from './rank.js';
+
+  const $ = (id) => document.getElementById(id);
+  const outd = $('outd');
+  const mark = (ok, l) => ok ? `<span class="ok">PASS</span> — ${l}` : `<span class="bad">FAIL</span> — ${l}`;
+
+  const parseScores = (raw) => raw.split(/[\s,]+/).map(Number).filter(Number.isFinite);
+  const toCands = (totals) => totals.map((t, i) => ({ id: `s-${String(i + 1).padStart(2, '0')}`, total: t }));
+
+  // 30회(시드 1~30) 돌려 1순위 분포를 본다. scale 을 바꿔가며 시험할 수 있게 열어 둔다.
+  function distribution(list, temp, scale) {
+    const top = topK(list, TOP_K);
+    const probs = softmaxProbs(top, temp, scale);
+    const counts = new Map();
+    for (let s = 1; s <= 30; s++) {
+      // rankAndPick 은 상수 scale 을 쓰므로, scale 을 바꿔 볼 때는 확률표에서 직접 뽑는다
+      const idx = pickWith(probs, s);
+      const id = top[idx].id;
+      counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    const sorted = [...counts].sort((a, b) => b[1] - a[1]);
+    return { kinds: sorted.length, ratio: sorted[0][1] / 30, sorted, probs, top };
+  }
+
+  // rankAndPick 과 같은 방식으로 뽑되 확률표를 직접 받는다 (scale 실험용)
+  function pickWith(probs, seed) {
+    let a = (seed >>> 0);
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    const x = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    let acc = 0;
+    for (let i = 0; i < probs.length; i++) { acc += probs[i]; if (x < acc) return i; }
+    return probs.length - 1;
+  }
+
+  const TEMPS = [[0.5, '겁나배고픔'], [0.7, '미식'], [1.4, '도전']];
+
+  function diagnose(totals, note = '') {
+    if (totals.length < 2) { outd.textContent = '점수가 2개 이상 필요합니다.'; return; }
+    const list = toCands(totals);
+    const top = topK(list, TOP_K);
+    const gap = top.length > 1 ? top[0].total - top[1].total : 0;
+    const mean = top.reduce((a, c) => a + c.total, 0) / top.length;
+    const sd = Math.sqrt(top.reduce((a, c) => a + (c.total - mean) ** 2, 0) / top.length);
+
+    const rows = TEMPS.map(([t, label]) => {
+      const d = distribution(list, t, SOFTMAX_SCALE);
+      return { t, label, ...d };
+    });
+    const bad = rows.filter((r) => !(r.kinds >= 3 && r.ratio <= 0.6));
+
+    // 깨졌으면 통과하는 최소 scale 을 찾는다
+    let fix = null;
+    if (bad.length > 0) {
+      for (let s = SOFTMAX_SCALE; s <= 200; s += 5) {
+        const ok = TEMPS.every(([t]) => {
+          const d = distribution(list, t, s);
+          return d.kinds >= 3 && d.ratio <= 0.6;
+        });
+        if (ok) { fix = s; break; }
+      }
+    }
+
+    outd.innerHTML =
+      (note ? note + '\n\n' : '') +
+      `점수 ${totals.length}개 · top-${top.length}: ${top.map((c) => c.total).join(', ')}\n` +
+      `  1위–2위 격차 ${gap}점 · top-5 표준편차 ${sd.toFixed(1)} · 현재 SOFTMAX_SCALE=${SOFTMAX_SCALE}\n\n` +
+      rows.map((r) =>
+        `temp ${r.t} (${r.label})\n` +
+        `  확률 ${r.probs.map((p) => (p * 100).toFixed(1) + '%').join(' ')}\n` +
+        `  30회 → ${r.sorted.map(([id, n]) => `${id}:${n}`).join(' ')}\n` +
+        `  ${mark(r.kinds >= 3 && r.ratio <= 0.6, `${r.kinds}종, 최다 ${(r.ratio * 100).toFixed(0)}%  (3종↑ · 60%↓)`)}`
+      ).join('\n\n') +
+      '\n\n' +
+      (bad.length === 0
+        ? `<span class="ok">AC-10 통과</span> — 이 점수 분포라면 SOFTMAX_SCALE 을 안 건드려도 된다.`
+        : fix
+          ? `<span class="bad">AC-10 미달</span> — temp ${bad.map((b) => b.t).join(', ')} 에서 깨진다.\n` +
+            `  <strong>SOFTMAX_SCALE 을 ${SOFTMAX_SCALE} → ${fix} 로 올리면 3개 모드 전부 통과한다.</strong>\n` +
+            `  (pick/rank.js 의 상수 한 줄. 팀 확인 후 바꾼다)`
+          : `<span class="bad">AC-10 미달</span> — scale 을 200 까지 올려도 통과하지 못한다.\n` +
+            `  점수 격차가 너무 크다는 뜻이다. 트랙 C 의 가중치 쪽을 봐야 한다.`);
+  }
+
+  $('dgRun').onclick = () => diagnose(parseScores($('dgIn').value));
+
+  $('dgSolo').onclick = () => {
+    $('dgIn').value = '95, 60, 58, 55, 50';
+    diagnose(parseScores($('dgIn').value), '1위가 2위를 35점 앞서는 독주 케이스. 여기서 깨지는 게 정상이다.');
+  };
+
+  // score/ 가 올라오면 실제 점수로 진단한다. 없으면 안내만.
+  $('dgScore').onclick = async () => {
+    let m;
+    try {
+      m = await import('../score/score.js');
+    } catch (e) {
+      outd.innerHTML =
+        `score/score.js 를 불러오지 못했습니다.\n  ${e.message}\n\n` +
+        `아직 트랙 C 파일이 없습니다. 점수만 알면 위 칸에 붙여넣어 진단할 수 있습니다.`;
+      return;
+    }
+    if (typeof m.scoreCandidate !== 'function') {
+      outd.textContent = 'score/score.js 는 있지만 scoreCandidate 를 export 하지 않습니다. 계약이 바뀌었는지 확인이 필요합니다.';
+      return;
+    }
+
+    // 계약부터 본다 — {total, breakdown} 인지, 합이 총점인지 (AC-05 조기 발견)
+    const probe = { id: 'p-1', name: '진단용', category: '한식', sub_category: '국밥',
+      price_level: 2, lat: 37.3, lng: 127.1, open_hours: [[0, 24]], closed_days: [],
+      tags: ['해장'], estimated_minutes: 8 };
+    const ctx = { mode: 'hungry', hangover: false, maxMinutes: 15, transport: 'walk',
+      dislikedSubCategories: [], recentVisitStoreIds7d: [], profile: null };
+
+    let s;
+    try { s = m.scoreCandidate(probe, ctx); }
+    catch (e) { outd.innerHTML = `scoreCandidate 호출이 실패했습니다.\n  ${e.message}\n\n인자 모양이 계약과 다를 수 있습니다.`; return; }
+
+    const shapeOk = s && Number.isFinite(s.total) && Array.isArray(s.breakdown);
+    const sumOk = shapeOk && Math.abs(sumBreakdown(s.breakdown) - s.total) <= 1;
+    const contract =
+      `계약 점검 (score/score.js)\n` +
+      `  ${mark(shapeOk, '{total, breakdown} 모양')}\n` +
+      `  ${mark(shapeOk && s.breakdown.length >= 3, `기여 항목 ${shapeOk ? s.breakdown.length : 0}개 (AC-05: 3개 이상)`)}\n` +
+      `  ${mark(sumOk, shapeOk ? `합 ${sumBreakdown(s.breakdown)} = 총점 ${s.total} (±1)` : '합계 확인 불가')}\n` +
+      `  ${mark(!!m.MODE_PRESETS, 'MODE_PRESETS export' + (m.MODE_PRESETS ? ` (temp: ${Object.entries(m.MODE_PRESETS).map(([k, v]) => `${k}=${v.temp}`).join(' ')})` : ''))}`;
+
+    if (!shapeOk) { outd.innerHTML = contract; return; }
+
+    // 같은 후보를 조금씩 흔들어 점수 분포를 만든다 — 실제 가중치가 만드는 격차를 본다
+    const totals = [];
+    for (let i = 0; i < 8; i++) {
+      const c = { ...probe, id: `p-${i}`, estimated_minutes: 4 + i * 2, price_level: 1 + (i % 3) };
+      try { totals.push(m.scoreCandidate(c, ctx).total); } catch { /* 무시 */ }
+    }
+    $('dgIn').value = totals.join(', ');
+    diagnose(totals, contract);
+  };
+</script>
