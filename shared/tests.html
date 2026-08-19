@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>오디 — 검사판</title>
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    /* 이 페이지에서만 쓰는 것들. 앱 화면 규칙과 안 섞이게 여기 둔다. */
+    body { padding-bottom: 60px; }
+
+    .board { max-width: 900px; margin: 0 auto; }
+
+    .board__head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 24px 0 18px;
+    }
+
+    .board__title { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.04em; }
+    .board__sub { margin: 2px 0 0; color: var(--text-sub); font-size: 14px; }
+    .board__actions { margin-left: auto; display: flex; gap: 8px; }
+
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+
+    .tile {
+      padding: 16px;
+      border: 2px solid var(--line-strong);
+      border-radius: var(--radius-lg);
+      background: var(--card);
+    }
+
+    .tile--pass { border-color: var(--plus); background: #f1faf5; }
+    .tile--fail { border-color: var(--minus); background: #fdf0ee; }
+    .tile--busy { border-style: dashed; }
+
+    .tile__label { color: var(--text-sub); font-size: 13px; font-weight: 700; }
+    .tile__value { margin-top: 5px; font-size: 27px; font-weight: 800; letter-spacing: -0.04em; }
+    .tile--pass .tile__value { color: var(--plus); }
+    .tile--fail .tile__value { color: var(--minus); }
+
+    .section { margin-top: 26px; }
+    .section__title { margin: 0 0 10px; font-size: 16px; font-weight: 800; }
+
+    .grid { border: 2px solid var(--line-strong); border-radius: var(--radius-lg); overflow: hidden; }
+
+    .row {
+      display: grid;
+      grid-template-columns: 74px 1fr 88px;
+      gap: 10px;
+      padding: 11px 14px;
+      border-top: 1px solid var(--line);
+      font-size: 14px;
+      align-items: baseline;
+    }
+
+    .row:first-child { border-top: 0; }
+    .row--head { background: var(--bg-sub); font-weight: 800; color: var(--text-sub); font-size: 12px; }
+    .row--fail { background: #fdf0ee; }
+
+    .row__id { font-weight: 800; font-variant-numeric: tabular-nums; }
+    .row__name { min-width: 0; }
+    .row__detail { display: block; margin-top: 3px; color: var(--text-sub); font-size: 12.5px; word-break: break-word; }
+    .row__from { display: inline-block; margin-left: 6px; color: var(--text-weak); font-size: 11px; font-weight: 700; }
+    .row__verdict { text-align: right; font-weight: 800; }
+    .row__verdict--pass { color: var(--plus); }
+    .row__verdict--fail { color: var(--minus); }
+
+    .golden .row { grid-template-columns: 1fr 88px; }
+    .warn {
+      margin-top: 14px; padding: 12px 14px;
+      border: 2px solid var(--accent-dark); border-radius: var(--radius);
+      background: var(--accent-tint); font-size: 13.5px; font-weight: 600;
+    }
+    .muted { color: var(--text-sub); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="board">
+    <header class="board__head">
+      <span class="appbar__mark" aria-hidden="true">
+        <svg viewBox="0 0 24 26" width="26" height="28">
+          <path d="M12 1.4C6.9 1.4 2.8 5.5 2.8 10.6c0 6.4 9.2 14 9.2 14s9.2-7.6 9.2-14C21.2 5.5 17.1 1.4 12 1.4z" fill="var(--brand)"/>
+          <path d="M12 15.4s-4-2.7-4-5.3c0-1.4 1.1-2.5 2.5-2.5.8 0 1.3.4 1.5.6.2-.2.7-.6 1.5-.6 1.4 0 2.5 1.1 2.5 2.5 0 2.6-4 5.3-4 5.3z" fill="#fff"/>
+        </svg>
+      </span>
+      <div>
+        <h1 class="board__title">오디 검사판</h1>
+        <p class="board__sub">수용기준 27개 · 픽스처 조건 · 골든케이스 6개</p>
+      </div>
+      <div class="board__actions">
+        <a class="btn" href="../index.html">앱으로</a>
+        <button class="btn btn--primary" type="button" id="rerun">다시 검사</button>
+      </div>
+    </header>
+
+    <div class="tiles" id="tiles"></div>
+    <div id="report"></div>
+
+    <p class="warn">
+      검사는 저장소를 건드리지만 <strong>끝나면 원래 프로필로 되돌려 놓습니다.</strong>
+      리허설 중에 눌러도 학습이 날아가지 않습니다.
+    </p>
+  </div>
+
+  <script type="module">
+    import { runSpecTests, runGoldenCases } from './tests.js';
+
+    const tiles = document.getElementById('tiles');
+    const report = document.getElementById('report');
+    const rerun = document.getElementById('rerun');
+
+    const el = (tag, cls, text) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text != null) n.textContent = text;
+      return n;
+    };
+
+    function tile(label, value, state) {
+      const box = el('div', `tile tile--${state}`);
+      box.append(el('div', 'tile__label', label), el('div', 'tile__value', value));
+      return box;
+    }
+
+    function section(title, rows, kind = '') {
+      const wrap = el('section', 'section');
+      wrap.append(el('h2', 'section__title', title));
+      const grid = el('div', `grid ${kind}`);
+      rows.forEach((r) => grid.append(r));
+      wrap.append(grid);
+      return wrap;
+    }
+
+    function acRow({ id, name, detail, from, pass }) {
+      const row = el('div', `row${pass ? '' : ' row--fail'}`);
+      row.append(el('span', 'row__id', id));
+
+      const mid = el('div', 'row__name');
+      mid.append(document.createTextNode(name || ''));
+      if (from) mid.append(el('span', 'row__from', from));
+      if (detail) mid.append(el('span', 'row__detail', detail));
+      row.append(mid);
+
+      row.append(el('span', `row__verdict row__verdict--${pass ? 'pass' : 'fail'}`, pass ? 'PASS' : 'FAIL'));
+      return row;
+    }
+
+    function headRow(...cols) {
+      const row = el('div', 'row row--head');
+      cols.forEach((c) => row.append(el('span', '', c)));
+      return row;
+    }
+
+    async function run() {
+      tiles.replaceChildren(tile('검사 중', '…', 'busy'));
+      report.replaceChildren();
+      rerun.disabled = true;
+
+      // 화면이 "검사 중"을 한 번 그리고 나서 무거운 계산에 들어가게 한다.
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const startedAt = performance.now();
+      let spec; let golden;
+      try {
+        spec = await runSpecTests({ quiet: true });
+        golden = runGoldenCases({ quiet: true });
+      } catch (error) {
+        tiles.replaceChildren(tile('검사 실패', '오류', 'fail'));
+        report.replaceChildren(el('p', 'warn', `${error.message}\n${error.stack ?? ''}`));
+        rerun.disabled = false;
+        throw error;
+      }
+      const elapsed = Math.round(performance.now() - startedAt);
+
+      const fixOk = spec.fixtures.filter((f) => f.pass).length;
+      const specOk = spec.passed === spec.total && spec.fixturesOk;
+
+      tiles.replaceChildren(
+        tile('수용 기준', `${spec.passed}/${spec.total}`, specOk ? 'pass' : 'fail'),
+        tile('골든 케이스', `${golden.passed}/${golden.total}`, golden.passed === golden.total ? 'pass' : 'fail'),
+        tile('픽스처 조건', `${fixOk}/${spec.fixtures.length}`, spec.fixturesOk ? 'pass' : 'fail'),
+        tile('걸린 시간', `${elapsed}ms`, 'busy'),
+      );
+
+      report.replaceChildren();
+
+      if (spec.missing.length) {
+        report.append(el('p', 'warn', `아직 테스트가 없는 AC: ${spec.missing.join(', ')}`));
+      }
+
+      report.append(section('수용 기준 27개', [
+        headRow('AC', '내용', '결과'),
+        ...spec.results.map(acRow),
+      ]));
+
+      report.append(section('픽스처 조건 (SPEC 9장)', [
+        headRow('', '조건', '결과'),
+        ...spec.fixtures.map((f) => acRow({ id: '', name: f.name, detail: f.detail, pass: f.pass })),
+      ]));
+
+      const goldenRows = golden.rows.map((r) => {
+        const row = el('div', `row${r.결과 === 'PASS' ? '' : ' row--fail'}`);
+        const mid = el('div', 'row__name');
+        mid.append(document.createTextNode(r.케이스));
+        mid.append(el('span', 'row__detail', `기대: ${r.기대}`));
+        mid.append(el('span', 'row__detail', `실제: ${r.실제}`));
+        row.append(mid);
+        row.append(el('span', `row__verdict row__verdict--${r.결과 === 'PASS' ? 'pass' : 'fail'}`, r.결과));
+        return row;
+      });
+      report.append(section('골든 케이스 6개', goldenRows, 'golden'));
+
+      report.append(el('p', 'muted',
+        `합격선: 27/27 PASS + 픽스처 전부 OK. 지금 ${specOk ? '통과' : '미달'}.`));
+
+      rerun.disabled = false;
+    }
+
+    rerun.addEventListener('click', run);
+    run();
+  </script>
+</body>
+</html>
