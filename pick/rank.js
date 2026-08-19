@@ -210,6 +210,43 @@ export function sumBreakdown(breakdown) {
  * @param {object} ctx travel/filters.js 의 FilterCtx
  * @returns {{step:string, newCtx:object}[]} 앞에서부터 시도할 완화안
  */
+/**
+ * 후보가 충분해질 때까지 완화안을 앞에서부터 적용한다.
+ *
+ * 후보가 1곳 나왔다고 멈추면 대안이 0~1곳뿐이라 AC-20(대안 2곳 이상)이 깨진다.
+ * 그래서 "추천 1곳 + 대안 2곳 = 3곳"이 될 때까지 계속 푼다.
+ * 다 풀어도 모자라면, 그때까지 가장 많이 나온 것을 쓴다 — 화면을 비우지 않는다.
+ *
+ * hardFilter 를 직접 부르지 않고 filterFn 으로 받는 이유:
+ * travel/ 은 남의 폴더다. 여기서 import 하면 pick/ 이 travel/ 에 묶인다.
+ * 부르는 쪽(shared/pipeline.js)이 넣어 주면 이 파일은 아무것도 몰라도 된다.
+ *
+ * @param {object} ctx FilterCtx
+ * @param {(ctx:object) => object[]} filterFn 하드필터. ctx 를 받아 통과 후보를 준다
+ * @param {number} [need=3] 이만큼 모이면 멈춘다 (추천 1 + 대안 2)
+ * @returns {{candidates:object[], steps:{step:string,newCtx:object}[],
+ *            appliedStep:object|null, appliedIndex:number, ctx:object}}
+ */
+export function relaxUntilEnough(ctx, filterFn, need = 1 + ALT_COUNT) {
+  const first = filterFn(ctx) || [];
+  if (first.length >= need) {
+    return { candidates: first, steps: [], appliedStep: null, appliedIndex: -1, ctx };
+  }
+
+  const steps = suggestRelaxation(ctx);
+  let best = first, bestCtx = ctx, bestStep = null, bestIndex = -1;
+
+  for (let i = 0; i < steps.length; i++) {
+    const got = filterFn(steps[i].newCtx) || [];
+    if (got.length > best.length) {
+      best = got; bestCtx = steps[i].newCtx; bestStep = steps[i]; bestIndex = i;
+    }
+    if (best.length >= need) break;
+  }
+
+  return { candidates: best, steps, appliedStep: bestStep, appliedIndex: bestIndex, ctx: bestCtx };
+}
+
 export function suggestRelaxation(ctx) {
   const base = (ctx && typeof ctx === 'object') ? ctx : {};
   const steps = [];

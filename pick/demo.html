@@ -809,3 +809,161 @@
       `  ${mark(relaxBad === 0, `전부 1단계 이상 제안 + 문구 존재 (위반 ${relaxBad}건)`)}`;
   };
 </script>
+
+<h2>부록 2. travel/ 실연동 점검 (계약이 진짜 맞는지)</h2>
+<p>
+  지금까지의 데모는 하드필터를 <em>흉내</em> 냈다. 여기서는 트랙 B가 실제로 올린
+  <code>travel/filters.js</code> 의 <code>hardFilter</code> 를 그대로 불러서
+  <strong>hardFilter → 점수 → rankAndPick</strong> 을 통째로 돌린다.
+  계약이 어긋나 있으면 통합 당일이 아니라 지금 터진다.
+</p>
+<p>
+  ※ <code>score/</code> 가 아직 없어서 점수는 자리만 채운 더미다(이동시간이 짧을수록 높은 점수).
+  <code>restaurants/data.js</code> 도 없어서 식당은 이 파일 안에 손으로 적었다.
+</p>
+<p>
+  <label>이동수단
+    <select id="tp"><option value="walk">도보</option><option value="bike">자전거</option><option value="car">자차</option></select>
+  </label>
+  <label>최대 <input id="mm" type="number" value="10" style="width:70px"></label>분
+  <label>편식 <input id="dis" value="양고기" style="width:110px"></label>
+</p>
+<p>
+  <button id="chain">전체 체인 돌리기</button>
+  <button id="chainZero">후보 0개로 만들어 완화까지</button>
+  <button id="chainPrice">★ 가격대 완화가 실제로 먹히는지</button>
+</p>
+<pre id="outi">버튼을 누르세요. (travel/filters.js 가 없으면 안내가 뜬다)</pre>
+
+<script type="module">
+  import { rankAndPick, relaxUntilEnough, sumBreakdown, ALT_COUNT } from './rank.js';
+
+  const $ = (id) => document.getElementById(id);
+  const outi = $('outi');
+  const mark = (ok, l) => ok ? `<span class="ok">PASS</span> — ${l}` : `<span class="bad">FAIL</span> — ${l}`;
+  const warn = (l) => `<span class="bad">주의</span> — ${l}`;
+
+  // 학교 근처라고 가정한 좌표. restaurants/data.js 가 오면 통째로 갈아끼운다.
+  const HERE = { lat: 37.3000, lng: 127.1000 };
+  const at = (dLat, dLng) => ({ lat: HERE.lat + dLat, lng: HERE.lng + dLng });
+
+  const POOL = [
+    { id: 'r-01', name: '학관 분식',    category: '분식', sub_category: '김밥',   price_level: 1, ...at(0.002, 0.001), open_hours: [[8, 21]],  closed_days: [],      tags: [] },
+    { id: 'r-02', name: '멘야 하나비',  category: '일식', sub_category: '라멘',   price_level: 2, ...at(0.004, 0.002), open_hours: [[11, 21]], closed_days: [],      tags: ['기름진'] },
+    { id: 'r-03', name: '양평해장국',   category: '한식', sub_category: '국밥',   price_level: 2, ...at(0.006, 0.003), open_hours: [[0, 24]],  closed_days: [],      tags: ['해장'] },
+    { id: 'r-04', name: '왕산곱창',     category: '한식', sub_category: '곱창',   price_level: 3, ...at(0.009, 0.004), open_hours: [[16, 23]], closed_days: [],      tags: ['기름진'] },
+    { id: 'r-05', name: '진짜루',       category: '중식', sub_category: '짜장면', price_level: 1, ...at(0.007, 0.005), open_hours: [[10, 21]], closed_days: ['tue'], tags: [] },
+    { id: 'r-06', name: '양고기 명가',  category: '한식', sub_category: '양고기', price_level: 3, ...at(0.003, 0.002), open_hours: [[11, 22]], closed_days: [],      tags: ['기름진'] },
+    { id: 'r-07', name: '바다회집',     category: '한식', sub_category: '해산물', price_level: 3, ...at(0.005, 0.004), open_hours: [[11, 22]], closed_days: [],      tags: [] },
+    { id: 'r-08', name: '고기굽는남자', category: '한식', sub_category: '삼겹살', price_level: 2, ...at(0.012, 0.008), open_hours: [[11, 23]], closed_days: [],      tags: ['기름진'] },
+    { id: 'r-09', name: '스시 마루',    category: '일식', sub_category: '스시',   price_level: 3, ...at(0.020, 0.010), open_hours: [[11, 21]], closed_days: [],      tags: [] },
+  ];
+
+  // score/ 자리를 채우는 더미. 계약(= {total, breakdown})만 지킨다.
+  const scoreCandidate = (c) => {
+    const time = Math.max(0, Math.round(50 - c.estimated_minutes * 3));
+    const taste = (c.id.charCodeAt(3) * 7) % 30;
+    const price = (4 - c.price_level) * 5;
+    const breakdown = [
+      { label: '취향 일치', value: taste },
+      { label: `${Math.round(c.estimated_minutes)}분`, value: time },
+      { label: '가격대', value: price },
+    ];
+    return { total: breakdown.reduce((a, l) => a + l.value, 0), breakdown };
+  };
+
+  const buildCtx = (over = {}) => ({
+    userLat: HERE.lat, userLng: HERE.lng,
+    transport: $('tp').value,
+    maxMinutes: Number($('mm').value) || 10,
+    nowHour: 12, nowDay: 'mon', mode: 'hungry',
+    dislikedSubCategories: $('dis').value.split(',').map((s) => s.trim()).filter(Boolean),
+    sessionRejectedCategories: [], sessionRejectedSubCategories: [],
+    closedTodayIds: [], recentVisitStoreIds7d: [],
+    priceLevels: [1, 2],
+    ...over,
+  });
+
+  // travel/ 은 남의 폴더라 정적 import 하지 않는다 — 아직 없을 수도 있으니 눌렀을 때만 가져온다.
+  async function loadHardFilter() {
+    try {
+      const m = await import('../travel/filters.js');
+      if (typeof m.hardFilter !== 'function') throw new Error('hardFilter 를 export 하지 않음');
+      return m.hardFilter;
+    } catch (e) {
+      outi.innerHTML =
+        `travel/filters.js 를 불러오지 못했습니다.\n  ${e.message}\n\n` +
+        `아직 트랙 B 파일이 이 브랜치에 없거나, 계약이 바뀌었을 수 있습니다.\n` +
+        `(이 섹션만 안 될 뿐, 위의 D1~D9 는 그대로 돕니다)`;
+      return null;
+    }
+  }
+
+  const line = (c) => `${c.id} ${c.name.padEnd(8)} ${String(c.total).padStart(3)}점  ${c.estimated_minutes.toFixed(1)}분`;
+
+  $('chain').onclick = async () => {
+    const hardFilter = await loadHardFilter(); if (!hardFilter) return;
+    const ctx = buildCtx();
+    const passed = hardFilter(POOL, ctx).map((c) => ({ ...c, ...scoreCandidate(c) }));
+    const r = rankAndPick(passed, 5, '2026-08-20', 0.7);
+
+    outi.innerHTML =
+      `hardFilter(${POOL.length}곳, 최대 ${ctx.maxMinutes}분/${ctx.transport}) → 통과 ${passed.length}곳\n` +
+      passed.map((c) => '  ' + line(c)).join('\n') + '\n\n' +
+      (r.picked
+        ? `추천 : ${line(r.picked)}\n대안 : ${r.alternatives.map(line).join('\n       ')}\n\n` +
+          r.picked.breakdown.map((l) => `   ${l.value > 0 ? '+' : ''}${l.value}  ${l.label}`).join('\n') + '\n\n'
+        : '추천 없음\n\n') +
+      [[passed.every((c) => 'estimated_minutes' in c), 'hardFilter 가 estimated_minutes 를 붙여 준다 (계약대로)'],
+       [passed.every((c) => c.estimated_minutes <= ctx.maxMinutes), `모든 후보가 ${ctx.maxMinutes}분 이내 (AC-02)`],
+       [!passed.some((c) => ctx.dislikedSubCategories.includes(c.sub_category)), `편식 [${ctx.dislikedSubCategories}] 0곳 (AC-01)`],
+       [!r.picked || r.top.includes(r.picked), 'rankAndPick 이 hardFilter 출력물을 그대로 소화'],
+       [!r.picked || Math.abs(sumBreakdown(r.picked.breakdown) - r.picked.total) <= 1, '카드 합계 = 총점 (AC-05)'],
+       [!r.picked || r.alternatives.length === Math.min(ALT_COUNT, passed.length - 1), `대안 ${r.alternatives.length}곳`]]
+        .map(([o, l]) => mark(o, l)).join('\n');
+  };
+
+  $('chainZero').onclick = async () => {
+    const hardFilter = await loadHardFilter(); if (!hardFilter) return;
+    const ctx = buildCtx({ maxMinutes: 2, sessionRejectedCategories: ['중식'] });   // 2분이면 아무 데도 못 간다
+    const filterFn = (c) => hardFilter(POOL, c);
+    const res = relaxUntilEnough(ctx, filterFn);
+    const scored = res.candidates.map((c) => ({ ...c, ...scoreCandidate(c) }));
+    const r = scored.length ? rankAndPick(scored, 5, '2026-08-20', 0.7) : { picked: null, alternatives: [] };
+
+    outi.innerHTML =
+      `처음 조건: 최대 ${ctx.maxMinutes}분 → 통과 ${filterFn(ctx).length}곳\n\n` +
+      `완화안 ${res.steps.length}개:\n` +
+      res.steps.map((s, i) =>
+        `  ${i + 1}. ${s.step}  → ${filterFn(s.newCtx).length}곳${i === res.appliedIndex ? '   ← 여기서 충분해짐' : ''}`).join('\n') +
+      `\n\n추천 : ${r.picked ? line(r.picked) : '없음'}\n` +
+      `대안 : ${r.alternatives.map(line).join('\n       ') || '없음'}\n\n` +
+      [[res.steps.length > 0, '후보 0개일 때 완화안이 나온다 (AC-20)'],
+       [r.alternatives.length >= 2, `대안 ${r.alternatives.length}곳 (2곳 이상)`],
+       [res.steps.every((s) => JSON.stringify(s.newCtx.dislikedSubCategories) === JSON.stringify(ctx.dislikedSubCategories)),
+         '★ 편식은 어느 단계에서도 안 풀린다 (AC-16/20)'],
+       [![r.picked, ...r.alternatives].filter(Boolean).some((c) => ctx.dislikedSubCategories.includes(c.sub_category)),
+         '★ 실제 필터를 거쳐도 편식 가게가 안 나온다']]
+        .map(([o, l]) => mark(o, l)).join('\n');
+  };
+
+  // 스펙 7장의 완화 ②단계가 실제 hardFilter 에 먹히는지 — 지금은 안 먹힌다
+  $('chainPrice').onclick = async () => {
+    const hardFilter = await loadHardFilter(); if (!hardFilter) return;
+    const withPrice = buildCtx({ maxMinutes: 30, priceLevels: [1] });
+    const noPrice = { ...withPrice, priceLevels: [] };
+    const a = hardFilter(POOL, withPrice), b = hardFilter(POOL, noPrice);
+    const changed = a.length !== b.length;
+
+    outi.innerHTML =
+      `가격대 [1] 로 제한  → 통과 ${a.length}곳  (${a.map((c) => `${c.id}:${c.price_level}`).join(' ')})\n` +
+      `가격대 해제        → 통과 ${b.length}곳  (${b.map((c) => `${c.id}:${c.price_level}`).join(' ')})\n\n` +
+      (changed
+        ? mark(true, 'travel/filters.js 가 가격대를 하드필터로 쓴다 — 완화 ②단계가 실제로 동작한다')
+        : warn('두 결과가 같다. travel/filters.js 에 <strong>가격대 하드필터가 없다.</strong>\n' +
+               '        스펙 7장은 완화 ②를 "가격대 해제"로 규정하는데, 지금 이 단계는 후보 수를 못 바꾼다.\n' +
+               '        판단이 필요하다: (a) 트랙 B 가 가격대 하드필터를 추가하거나,\n' +
+               '        (b) 가격대는 점수(Price 항)로만 쓰고 완화 ②의 뜻을 "Price 가중치 0" 으로 바꾸거나.\n' +
+               '        pick/ 은 어느 쪽이든 한 줄만 고치면 된다.'));
+  };
+</script>
