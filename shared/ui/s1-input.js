@@ -72,7 +72,7 @@ export function render(app) {
    * 이때 **편식만은 끝까지 안 풀린다** — 그게 AC-16 이고, 무대에서 보여 줄 대목이다.
    */
   function deadEnd() {
-    const categories = [...new Set(app.getAllRestaurants().map((r) => r.category))];
+    const categories = [...new Set(app.getCandidates().map((r) => r.category))];
 
     state.session.rejectedCategories = categories;
     state.session.rejectedSubCategories = [];
@@ -130,6 +130,10 @@ export function render(app) {
   }
 
   return app.el('section', { class: 'screen' },
+    // 지금 목데이터로 돌고 있으면 **먼저** 알린다. 이 배너가 없으면 '국밥집 정든'
+    // 같은 가상 식당을 실제 가게로 착각한다.
+    mockDataBanner(app),
+
     // 월드컵 시드·방문 피드백 결과가 여기로 돌아온다. [골라줘] 를 누르면 지워진다.
     state.changeNote && app.el('p', { class: 'notice', text: state.changeNote }),
 
@@ -162,6 +166,8 @@ export function render(app) {
         app.el('span', { class: 'switch__track' }, app.el('span', { class: 'switch__thumb' })),
       ),
     ),
+
+    dislikeCard(app),
 
     locationCard(app),
 
@@ -228,6 +234,110 @@ export function render(app) {
 }
 
 /**
+ * "후보: …" 한 줄. 무엇을 후보로 쓰는지 + 태그가 붙었는지.
+ *
+ * 태그 상태를 같이 보여 주는 이유: 태그가 없으면 숙취 토글이 아무 일도 하지 않는다.
+ * 그게 화면에 안 보이면 "숙취를 켰는데 결과가 안 바뀐다"로만 보인다.
+ */
+function sourceText(app) {
+  const base = `후보: ${app.candidateSourceLabel()}`;
+  if (!app.isLive()) return base;
+
+  const { done, tagged, reason } = app.getTagState();
+  if (!done) return `${base} · 태그 붙이는 중…`;
+  if (reason) return `${base} · 태그 실패(${reason}) — 숙취 배수는 안 걸려요`;
+  return `${base} · 태그 ${tagged}곳 (해장·기름진)`;
+}
+
+/**
+ * 목데이터로 돌고 있다는 경고.
+ *
+ * 실시간 후보일 때는 아무것도 그리지 않는다 — 정상 상태에 배너를 띄우면 곧 무시하게 된다.
+ * 실패 이유를 같이 적는 게 핵심이다. 조용히 목데이터로 되돌아가면 "왜 없는 가게가
+ * 나오지?" 를 사람이 알아낼 방법이 없다.
+ */
+function mockDataBanner(app) {
+  if (app.isLive()) return null;
+
+  const tagState = app.getTagState();
+  const why = tagState.reason ? ` (${tagState.reason})` : '';
+
+  return app.el('p', {
+    class: 'notice',
+    text: `⚠️ 지금은 목데이터(실제로 없는 가상 식당 48곳)로 추천 중이에요${why}. `
+      + '실제 가게로 바꾸려면 아래 [내 위치 쓰기] 를 눌러 위치를 허용해 주세요.',
+  });
+}
+
+/**
+ * 편식 — 이건 아예 안 먹는다 (AC-01 · AC-16).
+ *
+ * 여기 담긴 세부분류는 `travel/filters.js` 의 **하드필터 1번**이 후보에서 통째로
+ * 없앤다. 세션 거부([이건 싫어])와 **다른 층**이다:
+ *   · 세션 거부 — 이번 한 번만. 후보 0곳이 되면 완화 단계에서 풀린다.
+ *   · 편식      — 프로필에 저장되고, **어떤 완화로도 풀리지 않는다.**
+ *
+ * 그래서 입력도 여기(프로필)에 따로 둔다. 지금까지는 이 값을 넣는 길이
+ * 「막다른 조건 만들기」 시연 버튼의 하드코딩(`['양고기']`)뿐이었다.
+ */
+function dislikeCard(app) {
+  const { state } = app;
+  const disliked = state.profile.dislikedSubCategories ?? [];
+
+  /** 프로필에 저장하고 화면을 다시 그린다. 하드필터가 다음 추천에서 바로 읽는다. */
+  function save(next) {
+    app.updateProfile({
+      ...state.profile,
+      // 중복·빈 문자열을 걸러서 넣는다. 같은 값이 두 번 들어가도 필터는 돌지만
+      // 화면에 칩이 두 개 뜨고 지울 때 하나만 사라진다.
+      dislikedSubCategories: [...new Set(next.map((s) => s.trim()).filter(Boolean))],
+    });
+    state.changeNote = '';
+    app.go('S1', { transition: 'none' });
+  }
+
+  const add = (value) => { if (value) save([...disliked, value]); };
+  const remove = (value) => save(disliked.filter((v) => v !== value));
+
+  // 지금 후보에 실제로 있는 세부분류만 고르게 한다. 없는 걸 고르면 아무 효과가 없어서
+  // "설정했는데 안 걸러진다"로 보인다.
+  const available = [...new Set(app.getCandidates().map((r) => r.sub_category))]
+    .filter((sub) => !disliked.includes(sub))
+    .sort((a, b) => a.localeCompare(b, 'ko'));
+
+  const picker = app.el('select', {
+    class: 'picker',
+    onChange: (event) => { add(event.target.value); },
+  },
+    app.el('option', { value: '', text: `안 먹는 걸 골라 주세요 (${available.length}종)` }),
+    available.map((sub) => app.el('option', { value: sub, text: sub })),
+  );
+
+  const chips = disliked.length === 0
+    ? [app.el('span', { class: 'switch__sub', text: '아직 없어요 — 다 먹어요!' })]
+    : disliked.map((sub) => app.el('button', {
+      class: 'segment__btn',
+      type: 'button',
+      text: `${sub} ✕`,
+      'aria-label': `${sub} 편식 해제`,
+      onClick: () => remove(sub),
+    }));
+
+  return app.el('div', { class: 'card' },
+    app.el('div', { class: 'field' },
+      app.el('span', { class: 'field__label', text: '이건 아예 안 먹어요 (편식)' }),
+      app.el('div', { class: 'segment' }, chips),
+      picker,
+      app.el('p', {
+        class: 'dummy-flag',
+        text: '편식은 프로필에 저장되고, 후보가 0곳이 되어도 절대 풀리지 않아요. '
+          + '한 번만 빼고 싶으면 추천 화면의 [이건 싫어] 를 쓰세요.',
+      }),
+    ),
+  );
+}
+
+/**
  * 어디서 출발하나 (F14 · AC-23).
  *
  * 위치 권한이 거부돼도 **크래시 없이** 기본 위치로 계속 간다.
@@ -238,27 +348,55 @@ function locationCard(app) {
 
   const current = app.el('span', { class: 'switch__sub', text: state.locationLabel });
 
+  // 지금 추천이 무엇을 후보로 쓰는지. 목데이터인지 실제 가게인지 화면에서 구별돼야
+  // "왜 이런 식당 이름이 나오지?" 를 사람이 스스로 알 수 있다.
+  const source = app.el('span', { class: 'dummy-flag', text: sourceText(app) });
+
   const picker = app.el('select', {
     class: 'picker',
     onChange: (event) => {
       app.setLocationTo(event.target.value);
       current.textContent = state.locationLabel;
+      source.textContent = sourceText(app);
     },
   },
     app.el('option', { value: '', text: '식당 밀집 지역 중심 (기본)' }),
-    app.getAllRestaurants().map((place) => app.el('option', {
+    app.getCandidates().map((place) => app.el('option', {
       value: place.id,
       text: `${place.name} 근처`,
     })),
   );
 
+  /**
+   * GPS → 그 주변 실제 가게로 후보 갈아끼우기.
+   *
+   * 두 단계가 따로 실패할 수 있어서 문구도 따로 만든다. 어느 쪽이 실패해도
+   * 화면은 그대로 살아 있고 남은 것으로 계속 추천한다(AC-23).
+   */
   async function useGps() {
     current.textContent = '위치 확인 중…';
+    // 검색 4초 + 태깅 9초쯤 걸린다. 무슨 일이 진행 중인지 안 알려 주면 멈춘 줄 안다.
+    source.textContent = '후보: 주변 가게를 찾고 태그를 붙이는 중…';
+
     const result = await app.useMyLocation();
-    // 실패해도 화면은 그대로 산다. 기본 위치로 계속 추천할 수 있다.
-    current.textContent = result.ok
-      ? state.locationLabel
-      : `${result.reason} — ${state.locationLabel} 으로 계속할게요`;
+
+    if (!result.ok) {
+      current.textContent = `${result.reason} — ${state.locationLabel} 으로 계속할게요`;
+      source.textContent = sourceText(app);
+      return;
+    }
+
+    if (result.live?.ok) {
+      // 후보가 실제 가게로 바뀌었으니 기준점 목록도 그 가게들로 다시 그린다.
+      // 다시 그려도 문구는 state.locationLabel·candidateSourceLabel() 에서 복원된다.
+      app.go('S1', { transition: 'none' });
+      return;
+    }
+
+    // 위치는 받았지만 카카오가 안 됐다. 이유를 남겨야 하므로 다시 그리지 않는다 —
+    // 후보가 목데이터 그대로라 기준점 목록도 바뀔 게 없다.
+    current.textContent = `내 위치 · ${result.live?.reason ?? '주변 검색 실패'} — 목데이터로 계속할게요`;
+    source.textContent = sourceText(app);
   }
 
   return app.el('div', { class: 'card' },
@@ -272,6 +410,7 @@ function locationCard(app) {
         }),
       ),
       picker,
+      source,
     ),
   );
 }

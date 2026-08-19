@@ -4,12 +4,32 @@
 
 const FOOD_CATEGORY_CODE = 'FD6'; // 카카오 로컬 카테고리 코드: 음식점
 
+const MAX_PAGES = 3; // 카카오 categorySearch 상한. 페이지당 15곳 → 최대 45곳
+
+// 카카오 category_name 2번째 깊이 → 이 앱의 카테고리 이름.
+// 전부 '음식점' 으로 두면 categoryWeights 학습과 월드컵 시드가 아무 후보에도 안 걸린다
+// (시드가 심는 이름은 '한식'·'중식' 이지 '음식점' 이 아니다). 그래서 여기서 갈라 준다.
+const CATEGORY_MAP = {
+  '한식': '한식',
+  '중식': '중식',
+  '일식': '일식',
+  '양식': '양식',
+  '분식': '분식',
+  '아시아음식': '아시안',
+  '치킨': '치킨·버거',
+  '패스트푸드': '치킨·버거',
+  '카페': '카페·디저트',
+  '제과,베이커리': '카페·디저트',
+};
+
 function toRestaurantShape(kakaoPlace) {
+  const depths = (kakaoPlace.category_name || '').split(' > ');
+
   return {
     id: kakaoPlace.id,
     name: kakaoPlace.place_name,
-    category: '음식점',
-    sub_category: kakaoPlace.category_name.split(' > ').pop() || '기타',
+    category: CATEGORY_MAP[depths[1]] ?? '기타',
+    sub_category: depths[depths.length - 1] || '기타',
     lat: Number(kakaoPlace.y),
     lng: Number(kakaoPlace.x),
     price_level: 2, // 카카오 API가 안 줌 — 실사용 전환 시 사람이 채운다
@@ -36,18 +56,34 @@ export function searchNearbyRestaurants(lat, lng, radiusM) {
     }
     const places = new window.kakao.maps.services.Places();
     const center = new window.kakao.maps.LatLng(lat, lng);
-    places.categorySearch(
-      FOOD_CATEGORY_CODE,
-      (results, status) => {
-        if (status === window.kakao.maps.services.Status.OK) {
-          resolve(results.map(toRestaurantShape));
-        } else if (status === window.kakao.maps.services.Status.ZERO_RESULT) {
-          resolve([]);
-        } else {
-          reject(new Error(`카카오 장소 검색 실패: ${status}`));
-        }
-      },
-      { location: center, radius: radiusM, sort: window.kakao.maps.services.SortBy.DISTANCE }
-    );
+
+    // 한 페이지는 15곳뿐이다. 하드필터(영업시간·이동시간·거부)를 통과하고 나면
+    // top-5 + 대안 2곳을 채우지 못하는 일이 흔해서, 상한(3페이지)까지 이어 받는다.
+    const collected = [];
+
+    const onDone = (results, status, pagination) => {
+      if (status === window.kakao.maps.services.Status.ZERO_RESULT) {
+        resolve(collected.map(toRestaurantShape));
+        return;
+      }
+      if (status !== window.kakao.maps.services.Status.OK) {
+        reject(new Error(`카카오 장소 검색 실패: ${status}`));
+        return;
+      }
+
+      collected.push(...results);
+
+      if (pagination?.hasNextPage && pagination.current < MAX_PAGES) {
+        pagination.nextPage(); // 같은 콜백으로 다시 들어온다
+        return;
+      }
+      resolve(collected.map(toRestaurantShape));
+    };
+
+    places.categorySearch(FOOD_CATEGORY_CODE, onDone, {
+      location: center,
+      radius: radiusM,
+      sort: window.kakao.maps.services.SortBy.DISTANCE,
+    });
   });
 }
