@@ -61,6 +61,30 @@ export function toSeed(seed) {
   return h >>> 0;
 }
 
+// 세션 안에서 몇 번째 추천인지 세는 카운터.
+// 시드를 "누가 만드나"가 어느 문서에도 없어서 여기서 공급한다.
+// F 가 상수 시드를 넘기면 [골라줘] 를 몇 번 눌러도 같은 집만 나온다(AC-10 실패).
+// Math.random() 은 금지이므로, 부를 때마다 증가하는 카운터를 시드로 쓴다.
+let seedCounter = 0;
+
+/**
+ * 다음 추천에 쓸 시드. 부를 때마다 다르다.
+ *
+ * 시드를 사람이 읽는 말로 만들어 두면(예: "session#3") 로그만 보고
+ * 몇 번째 추천이었는지 되짚을 수 있고, 그 값을 그대로 넣어 재현할 수 있다.
+ *
+ * @param {string} [base='session'] 시드 앞에 붙일 말
+ * @returns {string} 예: "session#0", "session#1"
+ */
+export function nextSeed(base = 'session') {
+  return `${base}#${seedCounter++}`;
+}
+
+/** 카운터를 0 으로. 테스트가 같은 수열을 다시 얻을 때 쓴다. */
+export function resetSeedCounter() {
+  seedCounter = 0;
+}
+
 /**
  * 점수순 상위 K개만 남긴다. (D2)
  *
@@ -111,19 +135,23 @@ export function topK(scoredCandidates, k = TOP_K) {
  *
  * @param {ScoredCandidate[]} top 이미 줄 세운 후보들
  * @param {number} [temp=1] 모드 프리셋이 준 온도. 0 이하면 1 로 본다
+ * @param {number} [scale=SOFTMAX_SCALE] 몇 점 차이를 큰 차이로 볼지.
+ *        평소에는 건드리지 않는다. 진단 도구가 상수를 안 고치고
+ *        여러 값을 시험해 보려고 열어 둔 문이다(demo.html 부록 3)
  * @returns {number[]} top 과 같은 길이, 합이 1 인 확률
  */
-export function softmaxProbs(top, temp = 1) {
+export function softmaxProbs(top, temp = 1, scale = SOFTMAX_SCALE) {
   const list = Array.isArray(top) ? top : [];
   if (list.length === 0) return [];
 
   const t = Number.isFinite(temp) && temp > 0 ? temp : 1;
+  const s = Number.isFinite(scale) && scale > 0 ? scale : SOFTMAX_SCALE;
   const totals = list.map((c) => (Number.isFinite(c && c.total) ? c.total : -Infinity));
   const max = Math.max(...totals);
   if (!Number.isFinite(max)) return list.map(() => 1 / list.length);
 
   const weights = totals.map((v) =>
-    Number.isFinite(v) ? Math.exp((v - max) / (t * SOFTMAX_SCALE)) : 0);
+    Number.isFinite(v) ? Math.exp((v - max) / (t * s)) : 0);
   const sum = weights.reduce((a, b) => a + b, 0);
   if (!(sum > 0)) return list.map(() => 1 / list.length);
 

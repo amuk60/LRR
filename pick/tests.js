@@ -10,7 +10,8 @@
 //   detail 사람이 읽는 한 줄 (실패했을 때 무엇이 어긋났는지 보이게)
 
 import {
-  rankAndPick, topK, suggestRelaxation, sumBreakdown, mulberry32, toSeed,
+  rankAndPick, topK, suggestRelaxation, relaxUntilEnough, sumBreakdown,
+  mulberry32, toSeed, nextSeed, resetSeedCounter,
 } from './rank.js';
 
 // ── 픽스처 ────────────────────────────────────────────────
@@ -129,11 +130,23 @@ function ac10() {
   }
   const bad = results.filter((r) => !(r.kinds >= 3 && r.ratio <= 0.6));
   const worst = results.reduce((a, b) => (b.ratio > a.ratio ? b : a));
+
+  // 시드를 누가 주는가 — 매번 같은 시드가 들어오면 위 분포는 의미가 없다.
+  // nextSeed() 는 부를 때마다 달라야 하고, 카운터를 되돌리면 같은 수열이어야 한다.
+  resetSeedCounter();
+  const seedsA = Array.from({ length: 30 }, () => nextSeed());
+  resetSeedCounter();
+  const seedsB = Array.from({ length: 30 }, () => nextSeed());
+  const allDifferent = new Set(seedsA).size === 30;
+  const reproducible = seedsA.every((v, i) => v === seedsB[i]);
+  const seedsVary = new Set(seedsA.map((s) => rankAndPick(makeScored(12, 'fixture-1'), 5, s, 0.7).picked.id)).size >= 3;
+
   return {
-    pass: bad.length === 0,
+    pass: bad.length === 0 && allDifferent && reproducible && seedsVary,
     detail: `${results.length}조합(점수시드 3 × temp 3) · 최악 = ${worst.dataSeed}/temp ${worst.temp}: ` +
       `${worst.kinds}종, 최다 ${(worst.ratio * 100).toFixed(0)}%` +
-      (bad.length ? ` · 미달 ${bad.length}건` : ''),
+      (bad.length ? ` · 미달 ${bad.length}건` : '') +
+      ` · nextSeed 30개 전부 다름=${allDifferent}, 리셋 후 재현=${reproducible}, 그 시드로 1순위 3종↑=${seedsVary}`,
   };
 }
 
@@ -169,13 +182,11 @@ function ac20() {
     !ctx.dislikedSubCategories.includes(c.sub_category) &&
     !ctx.sessionRejectedSubCategories.includes(c.sub_category));
 
+  // 완화 루프는 relaxUntilEnough 가 갖고 있다 — 여기서 다시 쓰지 않는다.
+  // "추천 1 + 대안 2 = 3곳"까지 계속 푸는 규칙도 그 안에 있다.
   const startedEmpty = filter(CTX_0).length === 0;
-  let passed = [];
-  for (const s of steps) {
-    const got = filter(s.newCtx);
-    if (got.length > passed.length) passed = got;
-    if (passed.length >= 3) break;   // 추천 1 + 대안 2
-  }
+  const relaxed = relaxUntilEnough(CTX_0, filter);
+  const passed = relaxed.candidates;
   const r = passed.length ? rankAndPick(passed, 5, '2026-08-20', 0.7) : { picked: null, alternatives: [] };
   const leaked = [r.picked, ...r.alternatives].filter(Boolean)
     .filter((c) => CTX_0.dislikedSubCategories.includes(c.sub_category));
