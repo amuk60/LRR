@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>travel/ 데모 — 거리·이동시간·하드필터</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+  h2 { margin-top: 40px; border-top: 1px solid #ddd; padding-top: 20px; }
+  label { display: block; margin-top: 12px; font-size: 14px; }
+  input, select { width: 100%; padding: 6px; margin-top: 4px; box-sizing: border-box; }
+  #result { margin-top: 20px; padding: 12px; background: #f4f4f4; border-radius: 6px; font-size: 15px; }
+  #filterResult { margin-top: 20px; padding: 12px; background: #f4f4f4; border-radius: 6px; font-size: 14px; }
+  #filterResult table { width: 100%; border-collapse: collapse; }
+  #filterResult th, #filterResult td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #ddd; font-size: 13px; }
+  .count { font-weight: bold; }
+</style>
+</head>
+<body>
+  <h1>travel/ 데모</h1>
+
+  <h2>1. 거리·이동시간 (distance.js)</h2>
+  <label>내 위치 위도(lat) <input id="lat1" type="number" value="37.5665" step="any" /></label>
+  <label>내 위치 경도(lng) <input id="lng1" type="number" value="126.9780" step="any" /></label>
+  <label>가게 위도(lat) <input id="lat2" type="number" value="37.5700" step="any" /></label>
+  <label>가게 경도(lng) <input id="lng2" type="number" value="126.9820" step="any" /></label>
+  <label>이동수단
+    <select id="transport">
+      <option value="walk">도보</option>
+      <option value="bike">자전거</option>
+      <option value="car">자차</option>
+    </select>
+  </label>
+
+  <div id="result">결과가 여기에 표시됩니다.</div>
+
+  <h2>2. 하드필터 (filters.js) — restaurants/data.js 연결 전, 더미 후보 8곳으로 검증</h2>
+
+  <label>최대 이동시간(분) <input id="maxMinutes" type="number" value="15" /></label>
+  <label>편식 서브카테고리(쉼표 구분, 예: 해산물) <input id="disliked" type="text" value="" /></label>
+  <label>모드
+    <select id="mode">
+      <option value="hungry">겁나배고픔</option>
+      <option value="gourmet">미식</option>
+      <option value="challenge">도전</option>
+    </select>
+  </label>
+  <label>지금 몇 시(0~23) <input id="nowHour" type="number" value="12" /></label>
+  <label>오늘 요일 <input id="nowDay" type="text" value="mon" /></label>
+
+  <div id="filterResult"></div>
+
+  <script type="module">
+    import { haversineKm, estimateMinutes } from './distance.js';
+    import { hardFilter } from './filters.js';
+
+    const ids = ['lat1', 'lng1', 'lat2', 'lng2', 'transport'];
+    const els = Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
+    const resultEl = document.getElementById('result');
+
+    function update() {
+      const lat1 = parseFloat(els.lat1.value);
+      const lng1 = parseFloat(els.lng1.value);
+      const lat2 = parseFloat(els.lat2.value);
+      const lng2 = parseFloat(els.lng2.value);
+      const transport = els.transport.value;
+
+      const distanceKm = haversineKm(lat1, lng1, lat2, lng2);
+      const minutes = estimateMinutes(distanceKm, transport);
+
+      resultEl.textContent =
+        `거리: ${distanceKm.toFixed(3)} km · 이동수단: ${transport} · 예상 이동시간: ${minutes.toFixed(1)} 분`;
+    }
+
+    ids.forEach((id) => els[id].addEventListener('input', update));
+    update();
+
+    // --- 하드필터 데모용 더미 후보 8곳 (restaurants/data.js 연결 전 임시) ---
+    const DUMMY_CANDIDATES = [
+      { id: 's1', name: '가까운 국밥집', category: '한식', sub_category: '국밥', lat: 37.5670, lng: 126.9785, price_level: 1, open_hours: [[8, 21]], closed_days: [], tags: ['해장'] },
+      { id: 's2', name: '먼 초밥집', category: '일식', sub_category: '초밥', lat: 37.6200, lng: 127.0500, price_level: 3, open_hours: [[11, 22]], closed_days: ['mon'], tags: [] },
+      { id: 's3', name: '해산물 뷔페', category: '한식', sub_category: '해산물', lat: 37.5680, lng: 126.9790, price_level: 2, open_hours: [[10, 20]], closed_days: [], tags: [] },
+      { id: 's4', name: '심야 곱창집', category: '한식', sub_category: '곱창', lat: 37.5660, lng: 126.9770, price_level: 2, open_hours: [[18, 24]], closed_days: [], tags: ['기름진'] },
+      { id: 's5', name: '아침만 여는 죽집', category: '한식', sub_category: '죽', lat: 37.5665, lng: 126.9782, price_level: 1, open_hours: [[6, 10]], closed_days: [], tags: [] },
+      { id: 's6', name: '화요일 휴무 파스타', category: '양식', sub_category: '파스타', lat: 37.5672, lng: 126.9788, price_level: 2, open_hours: [[11, 21]], closed_days: ['tue'], tags: [] },
+      { id: 's7', name: '동네 분식', category: '한식', sub_category: '분식', lat: 37.5666, lng: 126.9781, price_level: 1, open_hours: [[9, 22]], closed_days: [], tags: [] },
+      { id: 's8', name: '고급 스테이크', category: '양식', sub_category: '스테이크', lat: 37.5900, lng: 127.0100, price_level: 4, open_hours: [[11, 23]], closed_days: [], tags: [] },
+    ];
+
+    const filterIds = ['maxMinutes', 'disliked', 'mode', 'nowHour', 'nowDay'];
+    const filterEls = Object.fromEntries(filterIds.map((id) => [id, document.getElementById(id)]));
+    const filterResultEl = document.getElementById('filterResult');
+
+    function updateFilter() {
+      const ctx = {
+        userLat: parseFloat(els.lat1.value),
+        userLng: parseFloat(els.lng1.value),
+        transport: els.transport.value,
+        maxMinutes: parseFloat(filterEls.maxMinutes.value),
+        nowHour: parseFloat(filterEls.nowHour.value),
+        nowDay: filterEls.nowDay.value.trim(),
+        mode: filterEls.mode.value,
+        dislikedSubCategories: filterEls.disliked.value
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        sessionRejectedCategories: [],
+        sessionRejectedSubCategories: [],
+        closedTodayIds: [],
+        recentVisitStoreIds7d: ['s1'],
+      };
+
+      const passed = hardFilter(DUMMY_CANDIDATES, ctx);
+
+      const rows = passed
+        .map(
+          (r) =>
+            `<tr><td>${r.name}</td><td>${r.sub_category}</td><td>${r.estimated_minutes.toFixed(1)}분</td></tr>`
+        )
+        .join('');
+
+      filterResultEl.innerHTML = `
+        <div class="count">통과 후보: ${passed.length} / ${DUMMY_CANDIDATES.length}</div>
+        <table>
+          <thead><tr><th>이름</th><th>서브카테고리</th><th>이동시간</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    filterIds.forEach((id) => filterEls[id].addEventListener('input', updateFilter));
+    updateFilter();
+  </script>
+</body>
+</html>
