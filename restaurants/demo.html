@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>restaurants 데모 — 식당 48곳 · 내 취향 저장</title>
+<style>
+  body { font-family: -apple-system, "Malgun Gothic", sans-serif; margin: 20px; }
+  h1 { font-size: 18px; }
+  .toolbar { margin: 12px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  button { padding: 6px 12px; cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; margin-bottom: 20px; }
+  th, td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; white-space: nowrap; }
+  th { background: #f0f0f0; position: sticky; top: 0; }
+  #table-wrap { max-height: 480px; overflow: auto; border: 1px solid #ccc; }
+  #row-count { font-weight: bold; }
+  pre { background: #f7f7f7; border: 1px solid #ccc; padding: 10px; max-height: 260px; overflow: auto; }
+  .neg-count { color: #b00; font-weight: bold; }
+</style>
+</head>
+<body>
+  <h1>restaurants 데모</h1>
+
+  <section>
+    <p>식당 목데이터: <span id="row-count"></span>행</p>
+    <div id="table-wrap"></div>
+  </section>
+
+  <section>
+    <h2 style="font-size:15px;">내 취향(Profile)</h2>
+    <div class="toolbar">
+      <button id="btn-save">저장</button>
+      <button id="btn-load">불러오기</button>
+      <button id="btn-reset">초기화</button>
+      <button id="btn-persona5">페르소나 5</button>
+      <button id="btn-persona20">페르소나 20</button>
+    </div>
+    <p>가게 가중치가 -20 이하(🤮 반응 추정)인 곳: <span id="neg-count" class="neg-count"></span>곳</p>
+    <pre id="profile-json"></pre>
+  </section>
+
+  <script type="module">
+    import { getAllRestaurants } from './data.js';
+    import { loadProfile, saveProfile, resetAll, injectPersona } from './storage.js';
+
+    const FIELDS = ['id', 'name', 'category', 'sub_category', 'lat', 'lng', 'price_level', 'open_hours', 'closed_days', 'tags'];
+
+    function renderTable() {
+      const restaurants = getAllRestaurants();
+      document.getElementById('row-count').textContent = restaurants.length;
+
+      const table = document.createElement('table');
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      for (const f of FIELDS) {
+        const th = document.createElement('th');
+        th.textContent = f;
+        headRow.appendChild(th);
+      }
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      const tbody = document.createElement('tbody');
+      for (const r of restaurants) {
+        const tr = document.createElement('tr');
+        for (const f of FIELDS) {
+          const td = document.createElement('td');
+          const v = r[f];
+          td.textContent = Array.isArray(v) ? JSON.stringify(v) : String(v);
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+
+      const wrap = document.getElementById('table-wrap');
+      wrap.innerHTML = '';
+      wrap.appendChild(table);
+    }
+
+    function renderProfile() {
+      const profile = loadProfile();
+      document.getElementById('profile-json').textContent = JSON.stringify(profile, null, 2);
+      const negCount = Object.values(profile.storeWeights).filter((w) => w <= -20).length;
+      document.getElementById('neg-count').textContent = negCount;
+    }
+
+    document.getElementById('btn-save').addEventListener('click', () => {
+      const profile = loadProfile();
+      profile.visitHistory.push({
+        storeId: 'r001',
+        category: '한식',
+        subCategory: '국밥',
+        ts: Date.now(),
+      });
+      saveProfile(profile);
+      renderProfile();
+    });
+
+    document.getElementById('btn-load').addEventListener('click', renderProfile);
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      resetAll();
+      renderProfile();
+    });
+
+    document.getElementById('btn-persona5').addEventListener('click', () => {
+      injectPersona(5);
+      renderProfile();
+    });
+
+    document.getElementById('btn-persona20').addEventListener('click', () => {
+      injectPersona(20);
+      renderProfile();
+    });
+
+    renderTable();
+    renderProfile();
+  </script>
+</body>
+</html>
