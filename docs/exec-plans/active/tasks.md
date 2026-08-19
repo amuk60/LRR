@@ -75,15 +75,16 @@
 
 ## Track C — 점수 엔진
 
-- [ ] C1. `score/score.js`에 6항(Taste/Time/Quality/Diversity/Novelty/Price) 각각 0~100 정규화 함수 작성 (더미 profile/candidate로 우선 테스트)
-- [ ] C2. `MODE_PRESETS` 3종 테이블 작성 (겁나배고픔/미식/도전 — Taste/Time/Quality/Diversity/Novelty/Price/temp/기본한도/최근방문정책)
-- [ ] C3. 숙취 배수(`Hangover`) 적용 — `해장`×1.5, `기름진`×0.6, 그 외×1.0
-- [ ] C4. 6항 가중합에 Hangover 곱 → breakdown 라인 생성 (가중치 0인 항은 breakdown에서 제외)
-- [ ] C5. `score/demo.html` — 후보 1개 + 모드 셀렉트 + 숙취 토글 → 6개 항목 값 + 총점 표시
-- [ ] **눈확인**: 모드 바꾸면 총점과 항목별 숫자가 재계산되어 바뀐다, 숙취 ON+해장태그면 총점 상승
-- [ ] C6. Recent(최근 N일 감점) 항 추가 — breakdown 마지막 줄, 클램프 없이 총점만 하락(제거 아님)
-- [ ] **눈확인**: 최근 방문 체크 시 그 후보가 목록에서 사라지지 않고 순위만 내려간다
-- [ ] C7. `score/tests.js`에 AC-07(모드별 1순위 집합 차이), AC-08(숙취 ON시 해장↑기름진↓) 작성
+- [x] C1. `score/score.js`에 6항(Taste/Time/Quality/Diversity/Novelty/Price) 각각 0~100 정규화 함수 작성 (더미 profile/candidate로 우선 테스트)
+- [x] C2. `MODE_PRESETS` 3종 테이블 작성 (겁나배고픔/미식/도전 — Taste/Time/Quality/Diversity/Novelty/Price/temp/기본한도/최근방문정책)
+- [x] C3. 숙취 배수(`Hangover`) 적용 — `해장`×1.5, `기름진`×0.6, 그 외×1.0
+- [x] C4. 6항 가중합에 Hangover 곱 → breakdown 라인 생성 (가중치 0인 항은 breakdown에서 제외)
+- [x] C5. `score/demo.html` — 후보 1개 + 모드 셀렉트 + 숙취 토글 → 6개 항목 값 + 총점 표시
+- [x] **눈확인**: 모드 바꾸면 총점과 항목별 숫자가 재계산되어 바뀐다, 숙취 ON+해장태그면 총점 상승
+- [x] C6. Recent(최근 N일 감점) 항 추가 — breakdown 마지막 줄, 클램프 없이 총점만 하락(제거 아님)
+- [x] **눈확인**: 최근 방문 체크 시 그 후보가 목록에서 사라지지 않고 순위만 내려간다
+- [x] C7. `score/tests.js`에 AC-07(모드별 1순위 집합 차이), AC-08(숙취 ON시 해장↑기름진↓) 작성
+- [x] C8. `score/tests.js`에 AC-09(한도 30분 고정 시 겁나배고픔 상위5 평균 이동시간 < 미식) 작성 — plan.md 76행(C)과 152행(B)이 어긋나 팀에서 C로 확정
 
 ---
 
