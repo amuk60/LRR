@@ -9,7 +9,7 @@
 
 - `score/score.js` — 6항 점수 + 모드 프리셋 + 숙취 배수 + 점수 분해(breakdown)
 - `score/demo.html` — 후보 1개 + 모드 셀렉트 + 숙취 토글 → 6개 항목 값과 총점
-- `score/tests.js` — AC-07, 08
+- `score/tests.js` — AC-07, 08, 09
 
 ## 내 규칙
 
@@ -26,6 +26,39 @@
   0 인 항을 `0` 으로 표시하면 AC-06 의 라벨-실제항 매칭이 깨진다.
 - 최근 방문 감점은 **마지막에 별도 음수 라인**으로 붙인다.
 - **`breakdown` 의 합은 언제나 `total` 과 같아야 한다.** 반올림 때문에 어긋나면 **마지막 항에서만** 보정한다. 항마다 반올림하면 합이 안 맞는다.
+
+## 통합자에게 (`shared/pipeline.js`, `shared/tests.js`)
+
+`score/score.js` 가 내보내는 것:
+
+```js
+MODE_PRESETS                          // 모드 3종. rank.js 가 쓸 temp 가 여기 있다
+scoreCandidate(candidate, ctx)        // 후보 1개 -> { total, breakdown }
+scoreAll(candidates, filterCtx, state) // 후보 전체 -> 후보+점수 합친 배열  ← 파이프라인 입구
+SCORE_LABELS                          // breakdown 라벨 이름표
+hangoverMultiplier(candidate, on)     // 숙취 배수만 따로 볼 때
+```
+
+**파이프라인은 `scoreAll` 하나만 부르면 된다.** 정렬·뽑기는 하지 않는다.
+
+```js
+const survivors = hardFilter(getAllRestaurants(), ctx);
+const scored = scoreAll(survivors, ctx, { profile: loadProfile(), hangover });
+const { picked, alternatives, top } = rankAndPick(scored, 5, seed);
+```
+
+세 번째 인자를 빠뜨리지 마라. `FilterCtx` 에는 `profile` 도 `hangover` 도 없어서,
+그냥 넘기면 **에러 없이** 학습과 숙취가 죽는다 (숙취 ON/OFF 순위가 똑같아지고 AC-08 이 깨진다).
+빠지면 콘솔에 경고가 한 번 뜬다.
+
+`shared/tests.js` 집계는 이것만 가져가면 된다:
+
+```js
+import { SCORE_AC_TESTS } from '../score/tests.js';   // AC-07, 08, 09 세 개
+// 각 원소: { id, name, run() -> { pass, detail } }
+```
+
+`SCORE_SELF_CHECKS` 는 내 폴더 불변식이라 **27개 집계에 넣지 않는다.**
 
 ## 내가 부르기만 하는 것 (남의 것)
 

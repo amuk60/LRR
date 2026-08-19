@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>score/ 데모 — 점수 매기기 (트랙 C)</title>
+<style>
+  /* 이 데모만 쓰는 스타일. 공통 styles.css 는 통합자 소유라 여기서 건드리지 않는다. */
+  body { font: 15px/1.6 system-ui, sans-serif; margin: 0; padding: 24px; max-width: 1100px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 24px 0 8px; }
+  .hint { color: #666; font-size: 13px; margin: 0 0 20px; }
+  fieldset { border: 1px solid #ddd; border-radius: 8px; margin: 0 0 16px; padding: 12px 14px; }
+  legend { font-size: 13px; color: #666; padding: 0 4px; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  label { display: inline-flex; align-items: center; gap: 6px; }
+  select, input[type=number] { font: inherit; padding: 2px 4px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border-bottom: 1px solid #eee; padding: 5px 8px; text-align: left; }
+  th { font-weight: 600; color: #666; font-size: 13px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .total { font-size: 22px; font-weight: 700; }
+  .neg { color: #c33; }
+  .pos { color: #262; }
+  tr.me td { background: #fffbe6; }
+  tr.top td { font-weight: 600; }
+  code { background: #f4f4f4; padding: 1px 4px; border-radius: 3px; }
+  .cols { display: flex; gap: 20px; flex-wrap: wrap; }
+  .cols > div { flex: 1 1 300px; min-width: 280px; }
+  .stat { font-size: 13px; color: #666; }
+  .warn { color: #a60; }
+  .scroll { max-height: 460px; overflow-y: auto; }
+</style>
+</head>
+<body>
+
+<h1>score/ 데모 — 점수 매기기</h1>
+<p class="hint">
+  <code>python -m http.server 8000</code> 로 띄운 뒤 <code>/score/demo.html</code> 로 연다.
+  (<code>file://</code> 로 열면 ES 모듈 import 가 막힌다)<br>
+  <strong>실제 목데이터를 쓴다</strong> — <code>restaurants/data.js</code> 48곳 →
+  <code>travel/filters.js</code> 하드필터 → <code>score/score.js</code> 점수.<br>
+  콘솔에서 <code>runScoreTests()</code> 로 AC-07·AC-08·AC-09 를 돌릴 수 있다.
+</p>
+
+<fieldset>
+  <legend>상태 (S1 에서 오는 값)</legend>
+  <div class="row">
+    <label>모드 <select id="mode"></select></label>
+    <label><input type="checkbox" id="hangover"> 숙취</label>
+    <label>이동수단
+      <select id="transport">
+        <option value="walk" selected>도보</option>
+        <option value="bike">자전거</option>
+        <option value="car">자차</option>
+      </select>
+    </label>
+    <label>최대 이동시간 <input type="number" id="maxMinutes" min="1" max="90" step="1" value="30"> 분</label>
+    <label>가격대
+      <select id="price">
+        <option value="1">1 (싸게)</option>
+        <option value="2" selected>2</option>
+        <option value="3">3</option>
+        <option value="4">4 (비싸게)</option>
+      </select>
+    </label>
+    <label>지금 시각 <input type="number" id="nowHour" min="0" max="23" step="1" value="12"> 시</label>
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>내 프로필 (restaurants/storage.js 대신 여기서 흉내낸다)</legend>
+  <div class="row">
+    <label>학습 상태
+      <select id="profileKind">
+        <option value="empty" selected>없음 (콜드스타트)</option>
+        <option value="persona5">페르소나 5회</option>
+        <option value="persona20">페르소나 20회</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="recent"> 선택한 후보를 어제 방문했다고 치기</label>
+  </div>
+  <p class="stat" id="profileStat"></p>
+</fieldset>
+
+<p class="stat" id="filterStat"></p>
+
+<div class="cols">
+  <div>
+    <h2>점수 분해 (breakdown)</h2>
+    <div class="row" style="margin-bottom:8px">
+      <label>후보 <select id="candidate"></select></label>
+    </div>
+    <table>
+      <thead><tr><th>기여 항목</th><th class="num">값</th></tr></thead>
+      <tbody id="breakdown"></tbody>
+      <tfoot><tr><th>총점</th><th class="num total" id="total">—</th></tr></tfoot>
+    </table>
+    <p class="hint" id="sumCheck"></p>
+
+    <h2>모드 가중치 (합 100)</h2>
+    <table>
+      <thead><tr id="weightHead"></tr></thead>
+      <tbody><tr id="weightRow"></tr></tbody>
+    </table>
+    <p class="hint">가중치가 <code>0</code> 인 항은 breakdown 에서 <strong>줄 자체가 사라진다</strong> (AC-06).</p>
+  </div>
+
+  <div>
+    <h2>세 모드 1위 비교 (같은 조건)</h2>
+    <table>
+      <thead><tr><th>모드</th><th>1위</th><th class="num">총점</th><th class="num">top5 평균(분)</th></tr></thead>
+      <tbody id="modeCompare"></tbody>
+    </table>
+    <p class="hint" id="modeNote"></p>
+  </div>
+</div>
+
+<h2>하드필터 통과 후보 전체 순위</h2>
+<div class="scroll">
+<table>
+  <thead><tr><th class="num">#</th><th>이름</th><th>카테고리</th><th>태그</th><th class="num">이동(분)</th><th class="num">총점</th></tr></thead>
+  <tbody id="ranking"></tbody>
+</table>
+</div>
+<p class="hint">최근 방문을 체크해도 그 후보는 <strong>목록에서 사라지지 않는다</strong>. 순위만 내려간다 (AC-22).</p>
+
+<script type="module">
+// 남의 폴더는 읽기만 한다 — 부르기만 하고 고치지 않는다.
+import { getAllRestaurants } from '../restaurants/data.js';
+import { hardFilter } from '../travel/filters.js';
+import { MODE_PRESETS, scoreCandidate, scoreAll } from './score.js';
+import { runScoreTests } from './tests.js';
+
+// 콘솔에서 손으로 부를 수 있게 열어 둔다
+window.runScoreTests = runScoreTests;
+window.scoreCandidate = scoreCandidate;
+window.scoreAll = scoreAll;
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const NOW = Date.now();
+const ALL = getAllRestaurants();
+
+/** 사용자 위치 — 학교 정문 근처로 고정 (S1 의 위치 권한 대신) */
+const USER = { lat: 37.3000, lng: 127.0000 };
+const DAY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date().getDay()];
+
+const clamp = (w) => Math.max(-60, Math.min(60, w));
+
+/** restaurants/storage.js 의 injectPersona() 와 같은 방식으로 만든 가짜 프로필 */
+function makeProfile(kind) {
+  const profile = {
+    categoryWeights: {}, storeWeights: {}, dislikedSubCategories: [],
+    visitHistory: [], worldcupDone: kind !== 'empty',
+  };
+  const count = kind === 'persona5' ? 5 : kind === 'persona20' ? 20 : 0;
+  for (let i = 0; i < count; i++) {
+    const r = ALL[i % ALL.length];
+    const isBad = i % 3 === 2;
+    profile.storeWeights[r.id] = clamp((profile.storeWeights[r.id] ?? 0) + (isBad ? -20 : 12));
+    profile.categoryWeights[r.category] = clamp((profile.categoryWeights[r.category] ?? 0) + (isBad ? -5 : 4));
+    profile.visitHistory.push({
+      storeId: r.id, category: r.category, subCategory: r.sub_category,
+      ts: NOW - (count - i) * 60000,
+    });
+  }
+  return profile;
+}
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  mode: $('mode'), hangover: $('hangover'), transport: $('transport'), maxMinutes: $('maxMinutes'),
+  price: $('price'), nowHour: $('nowHour'), profileKind: $('profileKind'), recent: $('recent'),
+  candidate: $('candidate'), breakdown: $('breakdown'), total: $('total'), sumCheck: $('sumCheck'),
+  weightHead: $('weightHead'), weightRow: $('weightRow'), ranking: $('ranking'),
+  filterStat: $('filterStat'), profileStat: $('profileStat'),
+  modeCompare: $('modeCompare'), modeNote: $('modeNote'),
+};
+
+for (const [key, preset] of Object.entries(MODE_PRESETS)) {
+  els.mode.add(new Option(preset.label, key));
+}
+
+/** travel/filters.js 가 요구하는 FilterCtx */
+function filterCtx(mode) {
+  return {
+    userLat: USER.lat, userLng: USER.lng,
+    transport: els.transport.value,
+    maxMinutes: Number(els.maxMinutes.value),
+    nowHour: Number(els.nowHour.value), nowDay: DAY, mode,
+    dislikedSubCategories: [],
+    sessionRejectedCategories: [], sessionRejectedSubCategories: [],
+    closedTodayIds: [],
+    recentVisitStoreIds7d: [],
+  };
+}
+
+let selectedId = null;
+
+function render() {
+  const mode = els.mode.value;
+  const profile = makeProfile(els.profileKind.value);
+  const ctx = filterCtx(mode);
+
+  // 최근 방문 체크 — 선택한 후보만 어제 다녀온 것으로
+  if (els.recent.checked && selectedId) {
+    const r = ALL.find((x) => x.id === selectedId);
+    if (r) {
+      profile.visitHistory = [
+        { storeId: r.id, category: r.category, subCategory: r.sub_category, ts: NOW - MS_PER_DAY },
+        ...profile.visitHistory,
+      ];
+      ctx.recentVisitStoreIds7d = [r.id];
+    }
+  }
+
+  // 하드필터 → 점수. 파이프라인 순서는 shared/ 소유라 여기서 흉내만 낸다.
+  const survivors = hardFilter(ALL, ctx);
+  const scored = scoreAll(survivors, ctx, { profile, hangover: els.hangover.checked, pricePreference: Number(els.price.value), nowTs: NOW });
+  const ranked = scored.slice().sort((a, b) => b.total - a.total || (a.id < b.id ? -1 : 1));
+
+  els.filterStat.innerHTML =
+    `<strong>하드필터 통과 ${survivors.length}/${ALL.length}곳</strong> · ` +
+    `${els.transport.options[els.transport.selectedIndex].text} · 한도 ${ctx.maxMinutes}분 · ` +
+    `${ctx.nowHour}시 ${ctx.nowDay}` +
+    (survivors.length === 0 ? ' <span class="warn">— 후보 0개. 시각이나 한도를 바꿔 보세요</span>' : '');
+
+  const pw = Object.keys(profile.categoryWeights).length;
+  els.profileStat.textContent = pw === 0
+    ? '학습 없음 — Taste·Quality 가 전부 중립 50 이 되어 후보들이 동점으로 몰린다'
+    : `카테고리 ${pw}종 / 가게 ${Object.keys(profile.storeWeights).length}곳 학습됨, 방문 이력 ${profile.visitHistory.length}건`;
+
+  // 후보 셀렉트 채우기 (통과한 것만)
+  const keep = selectedId;
+  els.candidate.innerHTML = '';
+  for (const s of ranked) {
+    els.candidate.add(new Option(`${s.name} (${s.category}, ${s.estimated_minutes.toFixed(1)}분)`, s.id));
+  }
+  if (ranked.length === 0) { selectedId = null; }
+  else {
+    selectedId = ranked.some((s) => s.id === keep) ? keep : ranked[0].id;
+    els.candidate.value = selectedId;
+  }
+
+  // 선택 후보 breakdown
+  const sel = ranked.find((s) => s.id === selectedId);
+  if (sel) {
+    els.breakdown.innerHTML = sel.breakdown
+      .map((b) => `<tr><td>${b.label}</td><td class="num ${b.value < 0 ? 'neg' : 'pos'}">${b.value > 0 ? '+' : ''}${b.value}</td></tr>`)
+      .join('');
+    els.total.textContent = sel.total;
+    const sum = sel.breakdown.reduce((s, b) => s + b.value, 0);
+    const mult = els.hangover.checked
+      ? (sel.tags.includes('해장') ? '×1.5' : sel.tags.includes('기름진') ? '×0.6' : '×1.0') : '꺼짐';
+    els.sumCheck.textContent =
+      `기여 항목 ${sel.breakdown.length}개, 합 ${sum} · 총점 ${sel.total} → ${sum === sel.total ? '일치' : '어긋남(버그)'} · 숙취 배수 ${mult}`;
+  } else {
+    els.breakdown.innerHTML = '';
+    els.total.textContent = '—';
+    els.sumCheck.textContent = '';
+  }
+
+  // 모드 가중치 표
+  const preset = MODE_PRESETS[mode];
+  const keys = Object.keys(preset.weights);
+  els.weightHead.innerHTML = keys.map((k) => `<th class="num">${k}</th>`).join('') +
+    '<th class="num">temp</th><th class="num">기본한도</th><th>최근방문</th>';
+  els.weightRow.innerHTML = keys.map((k) => `<td class="num">${preset.weights[k]}</td>`).join('') +
+    `<td class="num">${preset.temp}</td><td class="num">${preset.defaultMaxMinutes}분</td>` +
+    `<td>${preset.recentPolicy === 'exclude' ? '제외(하드필터)' : '감점'}</td>`;
+
+  // 세 모드 1위 비교 — 조건은 전부 같게 두고 모드만 바꾼다 (AC-07 의 관점)
+  const winners = [];
+  els.modeCompare.innerHTML = Object.keys(MODE_PRESETS).map((m) => {
+    const c = filterCtx(m);
+    const s = scoreAll(hardFilter(ALL, c), c, { profile, hangover: els.hangover.checked, pricePreference: Number(els.price.value), nowTs: NOW })
+      .sort((a, b) => b.total - a.total || (a.id < b.id ? -1 : 1));
+    if (s.length === 0) return `<tr><td>${MODE_PRESETS[m].label}</td><td colspan="3">후보 0개</td></tr>`;
+    const top5 = s.slice(0, 5);
+    const avg = top5.reduce((x, r) => x + r.estimated_minutes, 0) / top5.length;
+    winners.push(s[0].id);
+    return `<tr${m === mode ? ' class="me"' : ''}><td>${MODE_PRESETS[m].label}</td>` +
+      `<td>${s[0].name}</td><td class="num">${s[0].total}</td><td class="num">${avg.toFixed(2)}</td></tr>`;
+  }).join('');
+  const distinct = new Set(winners).size;
+  els.modeNote.innerHTML = distinct >= 2
+    ? `1위가 ${distinct}종류 — 모드가 결과를 바꾼다 (AC-07 관점 OK)`
+    : '<span class="warn">세 모드 1위가 모두 같다 — 목데이터 좌표가 촘촘해 Time 항 변별력이 낮을 때 이렇게 된다</span>';
+
+  // 전체 순위
+  els.ranking.innerHTML = ranked.map((s, i) =>
+    `<tr class="${s.id === selectedId ? 'me' : ''}${i < 5 ? ' top' : ''}">` +
+    `<td class="num">${i + 1}</td><td>${s.name}</td><td>${s.category}</td>` +
+    `<td>${s.tags.join(', ')}</td><td class="num">${s.estimated_minutes.toFixed(1)}</td>` +
+    `<td class="num">${s.total}</td></tr>`).join('');
+}
+
+els.candidate.addEventListener('input', () => { selectedId = els.candidate.value; render(); });
+for (const el of [els.mode, els.hangover, els.transport, els.maxMinutes, els.price,
+                  els.nowHour, els.profileKind, els.recent]) {
+  el.addEventListener('input', render);
+}
+render();
+</script>
+
+</body>
+</html>
