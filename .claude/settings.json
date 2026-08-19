@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+
+  "_comment": "팀 전원 공용. git 에 커밋해서 나눠 갖는다. 여기에는 소유권 deny 를 쓰지 않는다 - 담당 폴더가 사람마다 다르기 때문. 내 deny 는 .claude/settings.local.json 에 쓴다(.claude/settings-examples/ 에서 내 트랙 것을 복사).",
+
+  "_comment2": "훅은 둘뿐이다. 하나는 검사(문법 오류 차단), 하나는 추적(남의 폴더 수정 시 쪽지). 훅이 늘수록 매 저장이 느려지므로, 늘리는 기준은 '실제로 사고가 났던 곳' 뿐이다.",
+
+  "permissions": {
+    "allow": [
+      "Bash(python -m http.server*)",
+      "Bash(node --check*)",
+      "Bash(git status)",
+      "Bash(git diff*)",
+      "Bash(git add*)",
+      "Bash(git commit*)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(secrets/**)",
+      "Bash(rm -rf *)",
+      "Bash(git push --force*)"
+    ]
+  },
+
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-after-edit.sh\"",
+            "timeout": 20,
+            "statusMessage": "문법 검사 중..."
+          },
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PROJECT_DIR}/.claude/hooks/owner-guard.py\"",
+            "timeout": 20,
+            "statusMessage": "소유권 확인 중..."
+          }
+        ]
+      }
+    ]
+  }
+}

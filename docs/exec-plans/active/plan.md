@@ -1,7 +1,7 @@
 # 점메추 엔진 구현 계획 (plan.md)
 
-> Spec: `신형진SPEC_압축.md` (SPEC.md 압축판) · 발표 2026-08-20(목) 13:00 · 팀 6명
-> 세부 체크리스트는 `tasks.md` 참고. 이 문서는 "왜 이렇게 쪼갰는지"와 "각 단계의 눈확인 기준"을 담는다.
+> Spec: `docs/product-specs/신형진SPEC_압축.md` (SPEC.md 압축판) · 발표 2026-08-20(목) 13:00 · 팀 6명
+> 세부 체크리스트는 `tasks.md`, 소유권 지도는 루트 `OWNERS.md` 참고. 이 문서는 "왜 이렇게 쪼갰는지"와 "각 단계의 눈확인 기준"을 담는다.
 
 ## 목표
 
@@ -14,33 +14,58 @@ SPEC의 Must 7개(M1~M7) + 화면 4개(S0~S3) + 수용기준 27개(AC-01~27)를 
 - 상태 저장은 `localStorage` 하나로 통일(M6/7장 "브라우저 저장소를 메인으로").
 - 확률적 로직(softmax pick, AC-07/10/14~16)은 **시드 고정 의사난수(mulberry32 등)** 를 써서 재현 가능하게 한다 — 9장 자동 테스트 요구사항.
 
-## 파일 구조 (담당자 = 아래 트랙 A~F, 1인 1파일이 원칙)
+## 파일 구조 (**폴더 하나 = 사람 하나**)
+
+소유권 지도는 `OWNERS.md` 가 정본이고, 아래는 그 파일 단위 전개다.
+폴더 이름은 화면에서 보이는 물건 이름으로 짓는다(`frontend`/`utils` 같은 말은 쓰지 않는다).
 
 ```
 LR/
-├─ index.html                  # 실제 앱 진입점 (Track F)
-├─ styles.css                  # 공통 스타일 (Track F)
-├─ src/
-│  ├─ data.js                  # 목데이터 48곳 + 어댑터 인터페이스 (Track A)
-│  ├─ storage.js                # localStorage 로드/저장/초기화/페르소나 주입 (Track A)
-│  ├─ distance.js               # haversine + 이동시간 추정식 (Track B)
-│  ├─ filters.js                 # hard filter 파이프라인 (Track B)
-│  ├─ score.js                   # 점수식 6항 + 모드 프리셋 + 숙취 배수 + 기여분해 (Track C)
-│  ├─ rank.js                    # 정렬·softmax pick·대안 2곳·완화제안 (Track D)
-│  ├─ learning.js                # 사전/사후 피드백 갱신 + 클램프 + 월드컵 시드 (Track E)
-│  ├─ pipeline.js                # 위 모듈을 엮는 recommend() (Phase 3, D+F 합작)
-│  └─ ui/
-│     ├─ app.js                  # 화면 라우터 + 전역 상태 (Track F)
-│     ├─ s0-worldcup.js          # 이상형 월드컵 (Track F, E 지원)
-│     ├─ s1-input.js             # 상태 입력 (Track F)
-│     ├─ s2-result.js            # 결과 + 점수분해 카드 (Track F, C/D 지원)
-│     ├─ s2b-reject.js           # 거부 이유 (Track F, E 지원)
-│     └─ s3-feedback.js          # 방문 후 피드백 (Track F, E 지원)
-├─ tests.js                      # runSpecTests() — AC-01~27 (전원 분담, Phase 6)
-└─ demo/                         # 트랙별 단독 검증용 데모 페이지 (각자 자기 것만 생성)
-   ├─ data-demo.html / distance-demo.html / filter-demo.html
-   └─ score-demo.html / rank-demo.html / learning-demo.html
+├─ CLAUDE.md                     # 팀 공통 사실 (통합자만 수정)
+├─ OWNERS.md                     # 소유권 지도 + 공통 약속 (통합자만 수정)
+├─ VERSION.txt  SYNC-LOG.md      # 배포판 번호 / 통합 기록 (통합자)
+├─ index.html   styles.css       # 진입점·공통 스타일 (Track F, 통합자 소유)
+│
+├─ restaurants/                  # Track A — 식당 목록·내 취향 저장
+│  ├─ CLAUDE.md  data.js  storage.js  demo.html  tests.js
+├─ travel/                       # Track B — 얼마나 걸리나·갈 수 있나
+│  ├─ CLAUDE.md  distance.js  filters.js  demo.html  tests.js
+├─ score/                        # Track C — 점수 매기기
+│  ├─ CLAUDE.md  score.js  demo.html  tests.js
+├─ pick/                         # Track D — 줄 세우고 한 곳 뽑기
+│  ├─ CLAUDE.md  rank.js  demo.html  tests.js
+├─ taste/                        # Track E — 눌린 버튼으로 취향 배우기
+│  ├─ CLAUDE.md  learning.js  demo.html  tests.js
+├─ shared/                       # Track F — 조립·화면 (통합자)
+│  ├─ CLAUDE.md  pipeline.js  tests.js
+│  └─ ui/  app.js  s0-worldcup.js  s1-input.js  s2-result.js  s2b-reject.js  s3-feedback.js
+│
+├─ CHANGELOG-INBOX/              # 남의 영역을 고쳤을 때 훅이 남기는 쪽지
+├─ .claude/                      # 하네스: 권한·훅·스킬
+│  ├─ settings.json              #   팀 공용 (커밋)
+│  ├─ settings.local.json        #   내 소유권 deny (gitignore, 사람마다 다름)
+│  ├─ settings-examples/         #   트랙별 deny 예시 6개 — 내 것을 복사해 쓴다
+│  ├─ hooks/  check-after-edit.sh  owner-guard.py
+│  └─ skills/track-step/SKILL.md
+└─ docs/                         # 스펙·계획·참고자료
 ```
+
+**데모와 테스트는 각자 자기 폴더 안에 둔다.** 공용 `demo/` 폴더와 루트 `tests.js` 를 쓰면
+6명이 같은 파일을 동시에 고쳐 충돌한다 — 폴더 독점의 의미가 없어진다.
+`shared/tests.js` 는 5개 폴더의 `tests.js` 를 import 해서 `runSpecTests()` 하나로 **합치기만** 한다.
+
+### 이전 구조에서 옮겨온 경로
+
+| 예전 | 지금 |
+|---|---|
+| `src/data.js` `src/storage.js` | `restaurants/data.js` `restaurants/storage.js` |
+| `src/distance.js` `src/filters.js` | `travel/distance.js` `travel/filters.js` |
+| `src/score.js` | `score/score.js` |
+| `src/rank.js` | `pick/rank.js` |
+| `src/learning.js` | `taste/learning.js` |
+| `src/pipeline.js` `src/ui/*` | `shared/pipeline.js` `shared/ui/*` |
+| `demo/<이름>-demo.html` | `<내폴더>/demo.html` |
+| 루트 `tests.js` (전원이 같이 씀) | `<내폴더>/tests.js` + `shared/tests.js`(집계) |
 
 ## 담당 배정 (6명)
 
@@ -53,7 +78,7 @@ LR/
 | E | 2층 학습 · 콜드스타트 | M4, M6, 5.5절, AC-11~19 |
 | F | UI 4화면 · 라우팅 · 통합 총괄(HJ) | 4장, 7장, AC-21/23, 최종 조립 |
 
-각 트랙 이름표는 팀 내부에서 실제 이름으로 바꿔서 tasks.md 상단에 채워 넣는다.
+각 트랙의 실제 담당자 이름은 루트 `OWNERS.md` 의 소유권 지도에 채워 넣는다(정본). `tasks.md` 상단 표는 그 사본이다.
 
 ## 전역 제약 (모든 단계에 암묵적으로 적용)
 
@@ -71,8 +96,8 @@ LR/
 
 **목적:** 6명이 서로의 함수를 몰라도 자기 모듈을 완성할 수 있도록, 모든 모듈의 입출력 시그니처를 먼저 못 박는다. 이 Phase가 끝나야 Phase 1이 "진짜 병렬"이 된다.
 
-- [ ] 아래 "모듈 계약" 절의 시그니처 그대로 **빈 스텁 파일 6개**를 만든다 (throw 'not implemented'만 있는 상태). 담당: F(HJ), 5분이면 끝남.
-- [ ] 각자 자기 스텁 파일을 받아 확인 — 눈확인: 6개 파일이 모두 `import`는 되지만 호출하면 에러가 나는 상태.
+- [ ] 아래 "모듈 계약" 절의 시그니처 그대로 **빈 스텁 파일 7개**(5개 폴더에 나눠서)를 만든다 (throw 'not implemented'만 있는 상태). 담당: F(HJ), 5분이면 끝남.
+- [ ] 각자 자기 스텁 파일을 받아 확인 — 눈확인: 7개 파일이 모두 `import`는 되지만 호출하면 에러가 나는 상태.
 
 → **이 시점부터 Phase 1의 A~F 6개 트랙은 완전히 동시에 진행 가능.**
 
@@ -87,36 +112,36 @@ LR/
 
 **선행 조건:** Track A, B 완료.
 
-- [ ] `filter-demo.html`에서 `data.js`의 실제 48곳 + `storage.js`의 실제 저장된 편식 목록을 사용하도록 교체.
+- [ ] `travel/demo.html`에서 `restaurants/data.js`의 실제 48곳 + `restaurants/storage.js`의 실제 저장된 편식 목록을 사용하도록 교체.
 - 눈확인: 이동수단/최대 이동시간을 바꾸면 필터 통과 후보 수가 실시간으로 바뀐다.
 
-### Phase 3 — 2차 통합: 점수·순위 파이프라인 완성 (`pipeline.js`)
+### Phase 3 — 2차 통합: 점수·순위 파이프라인 완성 (`shared/pipeline.js`)
 
 **선행 조건:** Track B, C, D 완료.
 
-- [ ] `pipeline.js`에 `recommend(candidates, ctx)` 작성 — hard filter → score → sort top-5 → softmax pick → 대안 2곳 반환까지 한 번에.
-- [ ] `rank-demo.html`을 `pipeline.js` 기반으로 전환.
+- [ ] `shared/pipeline.js`에 `recommend(candidates, ctx)` 작성 — hard filter → score → sort top-5 → softmax pick → 대안 2곳 반환까지 한 번에.
+- [ ] `pick/demo.html`을 `shared/pipeline.js` 기반으로 전환.
 - 눈확인: 목데이터 48곳 기준, 모드/숙취 토글을 바꾸면 추천 1곳 + 점수분해 카드 + 대안 2곳이 300ms 이내로 갱신된다(AC-27 체감 확인, 정밀 측정은 Phase 6).
 
 ### Phase 4 — 3차 통합: 학습 엔진을 저장소·파이프라인에 연결
 
 **선행 조건:** Track A, E, Phase 3 완료.
 
-- [ ] `learning.js`의 갱신 결과를 `storage.js`의 프로필에 반영 → 다음 `recommend()` 호출에 즉시 반영되는지 확인.
-- 눈확인: `learning-demo.html`에서 🤮 누른 뒤 같은 페이지에서 `recommend()`를 다시 호출하면 그 가게 총점이 직전보다 낮게 나온다.
+- [ ] `taste/learning.js`의 갱신 결과를 `restaurants/storage.js`의 프로필에 반영 → 다음 `recommend()` 호출에 즉시 반영되는지 확인.
+- 눈확인: `taste/demo.html`에서 🤮 누른 뒤 같은 페이지에서 `recommend()`를 다시 호출하면 그 가게 총점이 직전보다 낮게 나온다.
 
 ### Phase 5 — UI 4화면 조립 (S0~S3)
 
 **선행 조건:** Phase 3, 4 완료. Track F는 Phase 1에서 이미 정적 마크업 4장을 만들어둔 상태.
 
-- [ ] `app.js` 라우터에 실제 `pipeline.js`/`learning.js`/`storage.js` 연결.
+- [ ] `app.js` 라우터에 실제 `shared/pipeline.js`/`taste/learning.js`/`restaurants/storage.js` 연결.
 - [ ] S1 "골라줘" → S2 실제 추천 카드.
 - [ ] S2 "이건 싫어" → S2b 거부이유 3버튼 → 즉시 재추천 + "무엇이 바뀌었는지" 1줄.
 - [ ] S2 "여기 갈래" → S3 😋/🤮·🟢/🔴 → 갱신된 가중치/순위 변화 표시.
 - [ ] S0 월드컵 8강 3라운드(건너뛰기 가능) → S1.
 - 눈확인: 새로고침 없이 S0→S1→S2→S2b→S2→S3→S1 전체 플로우가 마우스 클릭만으로 끝까지 돈다.
 
-### Phase 6 — 자동 테스트 (`tests.js: runSpecTests()`) + 골든케이스 6개
+### Phase 6 — 자동 테스트 (`shared/tests.js: runSpecTests()`) + 골든케이스 6개
 
 **분담 (자기 트랙이 만든 로직을 자기가 검증):**
 
@@ -129,14 +154,14 @@ LR/
 | E | AC-11~19 |
 | F | AC-21, 23 + 골든케이스 6개 대조 |
 
-- [ ] 각자 담당 AC를 `tests.js`에 `assert` 형태로 추가 (콘솔에서 `runSpecTests()` 실행 시 PASS/FAIL 출력).
+- [ ] 각자 담당 AC를 자기 폴더의 `tests.js`에 `assert` 형태로 추가 (콘솔에서 `runSpecTests()` 실행 시 PASS/FAIL 출력).
 - [ ] 9장 "픽스처 조건" 먼저 확인: 양고기 2곳↑, 해장/기름진 태그 3곳↑, hard filter 통과 후보 5곳↑, 거부 카테고리 목데이터 2곳↑, 20회 페르소나에 🤮 5건↑. 미충족이면 FAIL 처리(SKIP 금지).
 - 눈확인: 콘솔에 `27/27 PASS` 로그.
 
 ### Phase 7 — 캘리브레이션 (실측 3곳)
 
 - [ ] 담당 1~2명이 실제로 가까운/중간/먼 식당 3곳을 도보로 이동, 실측 시간 기록.
-- [ ] `distance.js` 추정치와 대조해 오차표 작성. ±20% 벗어나면 λ 보정 후 재측정.
+- [ ] `travel/distance.js` 추정치와 대조해 오차표 작성. ±20% 벗어나면 λ 보정 후 재측정.
 - 눈확인: 오차표(실측 vs 추정 vs 오차%) 3행짜리 표 완성.
 
 ### Phase 8 — 예외 처리 통합 점검
@@ -154,13 +179,13 @@ LR/
 ## 모듈 계약 (Phase 0에서 스텁으로 고정)
 
 ```js
-// data.js
+// restaurants/data.js
 /** @typedef {{id:string,name:string,category:string,sub_category:string,
  *  lat:number,lng:number,price_level:number,
  *  open_hours:[number,number][],closed_days:string[],tags:string[]}} Restaurant */
 export function getAllRestaurants() /* : Restaurant[] */ {}
 
-// storage.js
+// restaurants/storage.js
 export function loadProfile() /* : Profile */ {}
 export function saveProfile(profile) {}
 export function resetAll() {}
@@ -169,28 +194,28 @@ export function injectPersona(count /* 0|5|20 */) {}
  *  dislikedSubCategories:string[], visitHistory:{storeId:string,category:string,
  *  subCategory:string,ts:number}[], worldcupDone:boolean}} Profile */
 
-// distance.js
+// travel/distance.js
 export function haversineKm(lat1,lng1,lat2,lng2) /* : number */ {}
 export function estimateMinutes(distanceKm, transport /* 'walk'|'bike'|'car' */) /* : number */ {}
 
-// filters.js
+// travel/filters.js
 /** @typedef {{userLat:number,userLng:number,transport:string,maxMinutes:number,
  *  nowHour:number,nowDay:string,mode:string,dislikedSubCategories:string[],
  *  sessionRejectedCategories:string[],sessionRejectedSubCategories:string[],
  *  closedTodayIds:string[],recentVisitStoreIds7d:string[]}} FilterCtx */
 export function hardFilter(candidates, ctx /* FilterCtx */) /* : (Restaurant & {estimated_minutes:number})[] */ {}
 
-// score.js
+// score/score.js
 export const MODE_PRESETS = {}; // hungry|gourmet|challenge -> weights + defaultMaxMinutes + temp
 export function scoreCandidate(candidate, ctx)
   /* : {total:number, breakdown:{label:string, value:number}[]} */ {}
 
-// rank.js
+// pick/rank.js
 export function rankAndPick(scoredCandidates, k, rngSeed)
   /* : {picked:object, alternatives:object[], top:object[]} */ {}
 export function suggestRelaxation(ctx) /* : {step:string, newCtx:FilterCtx}[] */ {}
 
-// learning.js
+// taste/learning.js
 export function applyPreSignal(profile, reason /* 'too_far'|'not_today'|'ate_recently' */, target) {}
 export function applyPostSignal(profile, storeId, category, feedback /* 'tasty'|'bad'|'wait_green'|'wait_red' */) {}
 export function seedFromWorldcup(profile, winnerCategories) {}

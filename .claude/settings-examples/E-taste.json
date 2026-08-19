@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "_comment": "트랙 E / taste 담당(학습·콜드스타트)용. 이 파일을 .claude/settings.local.json 으로 복사한다. 내 폴더(taste/)는 적지 않는다 - 적힌 곳이 못 고치는 곳이다.",
+  "_comment3": "owner-guard.py 의 MY_FOLDER 를 \"taste\" 로, MY_NAME 을 본인 이름으로 고친다.",
+  "_comment2": "Edit 규칙 하나면 Write·NotebookEdit 까지 다 막힌다. Write(...) 를 따로 쓰면 Claude Code 가 받아주기만 하고 절대 참조하지 않는다. Read 는 일부러 안 막는다 - 남의 코드는 읽어야 공통 약속을 지킬 수 있고, Read deny 는 같은 경로의 Edit 까지 함께 막아 버린다. 항상 ** 를 쓴다(* 는 한 단계만 덮어서 하위 폴더가 생기면 구멍이 뚫린다).",
+  "permissions": {
+    "deny": [
+      "Edit(CLAUDE.md)",
+      "Edit(OWNERS.md)",
+      "Edit(index.html)",
+      "Edit(styles.css)",
+      "Edit(restaurants/**)",
+      "Edit(travel/**)",
+      "Edit(score/**)",
+      "Edit(pick/**)",
+      "Edit(shared/**)"
+    ]
+  }
+}

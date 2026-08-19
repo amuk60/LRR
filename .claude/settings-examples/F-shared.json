@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "_comment": "트랙 F / shared 담당 = 통합자용. 이 파일을 .claude/settings.local.json 으로 복사한다. 통합자는 모든 폴더를 합쳐야 하므로 deny 가 없다. 대신 owner-guard 훅이 통합자의 모든 수정을 CHANGELOG-INBOX/ 에 기록한다 - 그게 곧 통합 리포트다.",
+  "_comment2": "owner-guard.py 의 MY_FOLDER 는 \"*\" 로, MY_NAME 은 본인 이름으로 고친다.",
+  "permissions": {
+    "deny": [],
+    "ask": [
+      "Edit(CLAUDE.md)",
+      "Edit(OWNERS.md)"
+    ]
+  }
+}
