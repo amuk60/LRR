@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오디 (ODi) — 발표 덱</title>
+<style>
+/* ══════════════════════════════════════════════════════════════
+   오디 발표 덱 — 12장 · 6분
+   색은 루트 styles.css 의 브랜드 팔레트를 어두운 배경으로 옮긴 것.
+   ══════════════════════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; }
+
+:root {
+  --bg:        #17120f;
+  --bg-sub:    #1f1813;
+  --card:      #241c17;
+  --card-hi:   #2c231c;
+  --line:      #3a2e25;
+  --line-hi:   #52402f;
+  --text:      #f3ece2;
+  --text-sub:  #b9a894;
+  --text-weak: #8a7563;
+  --brand:     #ee7052;
+  --brand-dim: #b8482f;
+  --accent:    #f8d465;
+  --plus:      #4fc98d;
+  --minus:     #e5644d;
+  --radius:    14px;
+  --radius-lg: 20px;
+}
+
+html, body {
+  margin: 0; height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕",
+               system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  /* 한글은 기본값이면 단어 중간에서 줄이 끊긴다. 띄어쓰기에서만 끊게 한다. */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+/* ── 16:9 무대 ─────────────────────────────────────────────────
+   글자 크기 하나로 전체가 같이 커진다. 1920×1080 이든 노트북이든
+   비율이 같으니 잘리지 않는다. */
+#stage {
+  position: fixed; inset: 0;
+  display: grid; place-items: center;
+  font-size: min(1.55vw, 2.75vh);
+  background:
+    radial-gradient(120% 90% at 12% -10%, #2a1f18 0%, transparent 55%),
+    radial-gradient(90% 80% at 100% 110%, #241a2a 0%, transparent 60%),
+    var(--bg);
+}
+/* 슬라이드와 진행바를 그리드 두 행으로 나눈다.
+   진행바가 겹치는 레이어가 아니라 자기 자리를 차지하므로 절대 겹치지 않는다. */
+#deck {
+  position: relative;
+  width: min(100vw, 177.78vh);
+  height: min(56.25vw, 100vh);
+  display: grid;
+  grid-template-rows: 1fr auto;
+  overflow: hidden;
+}
+#slides { position: relative; overflow: hidden; }
+
+.slide {
+  position: absolute; inset: 0;
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  padding: 3.6em 5em 2em;
+}
+.slide.is-active { display: flex; }
+
+/* ── 공통 타이포 ───────────────────────────────────────────────── */
+.eyebrow {
+  font-size: 1.15em; font-weight: 700; letter-spacing: .18em;
+  color: var(--brand);
+  margin: 0 0 .9em;
+}
+h2 {
+  font-size: 3.2em; font-weight: 800; line-height: 1.15;
+  margin: 0 0 .7em; letter-spacing: -.02em;
+  text-wrap: balance;
+}
+h2 em { font-style: normal; color: var(--accent); }
+.lead {
+  font-size: 1.6em; line-height: 1.6; color: var(--text-sub);
+  margin: 0 0 1.6em; max-width: 30em;
+  text-wrap: pretty;
+}
+.lead strong { color: var(--text); font-weight: 700; }
+/* 슬라이드 맨 아래 한 줄. margin-top:auto 로 바닥에 붙되,
+   진행바는 다른 그리드 행이라 겹치지 않는다. */
+.note {
+  margin: auto 0 0; padding-top: 1.4em;
+  font-size: 1.2em; color: var(--text-weak); line-height: 1.5;
+  text-wrap: pretty;
+}
+.note b { color: var(--text-sub); font-weight: 600; }
+
+/* ── 카드 ─────────────────────────────────────────────────────── */
+.cards { display: flex; gap: 1.2em; align-items: stretch; }
+.card {
+  flex: 1;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 1.7em 1.5em;
+}
+.card h3 { font-size: 1.7em; margin: 0 0 .4em; font-weight: 700; }
+.card p { font-size: 1.25em; line-height: 1.5; color: var(--text-sub); margin: 0; }
+.card .num {
+  display: inline-grid; place-items: center;
+  width: 2em; height: 2em; border-radius: 50%;
+  background: var(--brand); color: #fff;
+  font-size: 1.15em; font-weight: 800; margin-bottom: .7em;
+}
+/* 장면 카드(개발 배경): 도입 문장과 마무리 한 줄이 같이 들어가야 해서 카드를 조금 줄인다. */
+.slide--intro .card { padding: 1.3em 1.3em; }
+.slide--intro .card h3 { font-size: 1.5em; }
+.slide--intro .card p { font-size: 1.15em; }
+/* 숫자 대신 이모지라 배지를 브랜드색으로 채우지 않는다. */
+.card .num--scene {
+  background: var(--bg-sub); border: 1px solid var(--line-hi);
+  font-size: 1.7em; width: 1.7em; height: 1.7em;
+}
+
+/* ── 표지 ─────────────────────────────────────────────────────── */
+.cover { align-items: flex-start; justify-content: center; }
+.cover__logo {
+  width: 7.5em; height: 7.5em; object-fit: contain;
+  margin-bottom: 1.1em;
+  /* 원본이 흰 배경 사각형이라 그대로 두면 튄다. 둥근 배지로 감싼다. */
+  background: #fff; border-radius: 22px;
+  box-shadow: 0 .5em 1.5em rgba(0,0,0,.5);
+}
+.cover h1 {
+  font-size: 5.4em; font-weight: 800; margin: 0;
+  letter-spacing: -.04em; line-height: 1;
+}
+.cover h1 .o { color: var(--brand); }
+.cover h1 .romanized {
+  font-size: .42em; color: var(--text-weak); font-weight: 700;
+  letter-spacing: 0;
+}
+.cover__sub {
+  font-size: 1.9em; color: var(--text-sub); margin: .55em 0 1.6em;
+  font-weight: 500;
+}
+.chips { display: flex; gap: .7em; flex-wrap: wrap; }
+.chip {
+  border: 1px solid var(--line-hi); border-radius: 999px;
+  padding: .55em 1.3em; font-size: 1.25em; color: var(--text-sub);
+  background: rgba(255,255,255,.02);
+  white-space: nowrap;
+}
+.chip b { color: var(--accent); font-weight: 700; }
+
+/* ── 목업: 결과 화면 ──────────────────────────────────────────── */
+.split { display: flex; gap: 2.6em; align-items: center; }
+.split > * { min-width: 0; }
+.split__text { flex: 1.05; }
+.split__text h2 { font-size: 2.7em; }
+.split__text .lead { font-size: 1.45em; margin-bottom: 1.3em; }
+.mock {
+  flex: .95;
+  background: var(--card); border: 1px solid var(--line-hi);
+  border-radius: var(--radius-lg); padding: 1.3em;
+  box-shadow: 0 1.2em 3em rgba(0,0,0,.45);
+  font-size: .8em;   /* 목업 전체를 한 번에 줄인다 */
+}
+.mock__name { font-size: 1.8em; font-weight: 800; margin: 0 0 .15em; }
+.mock__meta { font-size: 1.1em; color: var(--text-sub); margin: 0 0 1em; }
+.mock__badge {
+  display: inline-block; background: var(--brand); color: #fff;
+  border-radius: 999px; padding: .3em 1em;
+  font-size: 1.1em; font-weight: 700; margin-bottom: .9em;
+}
+
+.bd { display: grid; gap: .55em; }
+.bd__row { display: grid; grid-template-columns: 6.5em 1fr 2.6em; align-items: center; gap: .7em; }
+.bd__label { font-size: 1.1em; color: var(--text-sub); white-space: nowrap; }
+.bd__track { display: block; height: .9em; background: var(--bg-sub); border-radius: 999px; overflow: hidden; }
+.bd__fill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--brand-dim), var(--brand)); }
+.bd__fill--y { background: linear-gradient(90deg, #c9a02f, var(--accent)); }
+.bd__fill--m { background: var(--minus); }
+.bd__val { font-size: 1.1em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bd__val--m { color: var(--minus); }
+.bd__total {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin-top: .9em; padding-top: .8em; border-top: 1px solid var(--line);
+  font-size: 1.3em; font-weight: 800;
+}
+.bd__total span:last-child { color: var(--accent); font-size: 1.3em; }
+
+.alts { display: flex; gap: .6em; margin-top: 1em; }
+.alt {
+  flex: 1; background: var(--bg-sub); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: .7em .9em;
+}
+.alt b { display: block; font-size: 1.15em; line-height: 1.3; word-break: keep-all; }
+.alt span { font-size: 1em; color: var(--text-weak); }
+
+/* ── 데이터 소스 비교 (카카오) ────────────────────────────────── */
+.vs { display: flex; align-items: stretch; gap: 1.6em; }
+.vs__col {
+  flex: 1; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); padding: 1.4em;
+  display: flex; flex-direction: column;
+}
+.vs__col--live { border-color: var(--brand); background: var(--card-hi); }
+.vs__tag {
+  font-size: 1.15em; font-weight: 700; letter-spacing: .08em;
+  color: var(--text-weak); margin: 0 0 .6em;
+}
+.vs__col--live .vs__tag { color: var(--brand); }
+.vs__big { font-size: 2em; font-weight: 800; margin: 0 0 .6em; white-space: nowrap; }
+.vs__big small { font-size: .45em; color: var(--text-sub); font-weight: 600; }
+.vs__desc {
+  font-size: 1.2em; line-height: 1.55; color: var(--text-sub); margin: 0;
+  text-wrap: pretty;
+}
+.vs__arrow {
+  align-self: center; font-size: 3em; color: var(--brand); font-weight: 800;
+}
+.place {
+  display: flex; justify-content: space-between; align-items: center; gap: 1em;
+  background: var(--bg-sub); border: 1px solid var(--line);
+  border-radius: 10px; padding: .55em .9em; margin-bottom: .45em;
+  font-size: 1.1em; white-space: nowrap;
+}
+.place:last-child { margin-bottom: 0; }
+.place span { color: var(--text-weak); font-size: .9em; }
+
+/* ── 프록시 도식 (OpenAI) ─────────────────────────────────────── */
+/* stretch 로 세 상자 높이를 맞춘다. center 면 글 길이에 따라 어긋난다. */
+.flow { display: flex; align-items: stretch; gap: 1.2em; margin-bottom: 1.8em; }
+.box {
+  flex: 1; text-align: center;
+  display: flex; flex-direction: column; justify-content: center;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); padding: 1.5em 1em;
+}
+.box b { display: block; font-size: 1.5em; margin-bottom: .35em; }
+.box span { font-size: 1.15em; color: var(--text-sub); line-height: 1.45; display: block; }
+.box--key { border-color: var(--accent); background: var(--card-hi); }
+.box--key b { color: var(--accent); }
+.flow__arrow {
+  align-self: center; color: var(--brand); font-size: 2em; font-weight: 800;
+}
+
+.tagtab { border-collapse: collapse; font-size: 1.3em; }
+.tagtab th, .tagtab td {
+  text-align: left; padding: .5em 1.6em .5em 0;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.tagtab th { color: var(--text-weak); font-weight: 600; font-size: .8em; }
+.tagtab td b { color: var(--accent); }
+.tagtab td.was { color: var(--text-weak); }
+
+/* ── 파이프라인 ───────────────────────────────────────────────── */
+.pipe { display: flex; flex-direction: column; gap: .65em; }
+.stage-row {
+  display: grid; grid-template-columns: 3.2em 1fr auto;
+  align-items: center; gap: 1.2em;
+  background: var(--card); border: 1px solid var(--line);
+  border-left: .35em solid var(--line-hi);
+  border-radius: var(--radius); padding: .95em 1.5em;
+}
+.stage-row--filter { border-left-color: var(--minus); }
+.stage-row--score  { border-left-color: var(--accent); }
+.stage-row--pick   { border-left-color: var(--plus); }
+.stage-row__no { font-size: 1.8em; font-weight: 800; color: var(--text-weak); }
+.stage-row__body b { font-size: 1.4em; display: block; }
+.stage-row__body span { font-size: 1.1em; color: var(--text-sub); }
+.stage-row__what {
+  font-size: 1.2em; font-weight: 700; white-space: nowrap;
+  padding: .4em 1.1em; border-radius: 999px;
+}
+.stage-row--filter .stage-row__what { background: rgba(229,100,77,.16); color: var(--minus); }
+.stage-row--score  .stage-row__what { background: rgba(248,212,101,.14); color: var(--accent); }
+.stage-row--pick   .stage-row__what { background: rgba(79,201,141,.14); color: var(--plus); }
+
+/* ── 편식 벽 (핵심 장) ────────────────────────────────────────── */
+.wall { display: flex; gap: 2.4em; align-items: center; }
+.wall__list { flex: 1.15; display: grid; gap: .7em; }
+.relax {
+  display: grid; grid-template-columns: 2.2em 1fr auto;
+  align-items: center; gap: 1em;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 1em 1.4em;
+  opacity: 0;
+}
+.relax__no { font-size: 1.3em; font-weight: 800; color: var(--text-weak); }
+.relax__txt { font-size: 1.5em; white-space: nowrap; }
+.relax__mark { font-size: 1.6em; font-weight: 800; }
+.relax--ok .relax__mark { color: var(--plus); }
+.relax--no { border-color: var(--minus); background: rgba(229,100,77,.1); }
+.relax--no .relax__mark { color: var(--minus); }
+.relax--no .relax__txt { font-weight: 800; }
+
+.wall__side { flex: .85; }
+.blocker {
+  border: 2px solid var(--minus); border-radius: var(--radius-lg);
+  background: rgba(229,100,77,.08); padding: 1.7em 1.5em;
+  text-align: center;
+}
+.blocker__icon { font-size: 3.2em; line-height: 1; }
+.blocker b { display: block; font-size: 1.8em; margin: .35em 0 .4em; white-space: nowrap; }
+.blocker span {
+  display: block; font-size: 1.3em; color: var(--text-sub); line-height: 1.5;
+  text-wrap: balance;
+}
+.ac {
+  margin: 1em 0 0; text-align: center;
+  font-size: 1.2em; color: var(--text-weak); white-space: nowrap;
+}
+.ac b { color: var(--minus); }
+
+/* 활성화될 때만 재생. 되돌아오면 다시 재생된다. */
+.is-active .relax { animation: rise .45s ease both; }
+.is-active .relax:nth-child(1) { animation-delay: .25s; }
+.is-active .relax:nth-child(2) { animation-delay: .85s; }
+.is-active .relax--no {
+  animation: rise .45s ease both, shake .5s ease 1;
+  animation-delay: 1.45s, 1.95s;
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(.7em); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-.5em); }
+  35% { transform: translateX(.45em); }
+  55% { transform: translateX(-.3em); }
+  75% { transform: translateX(.2em); }
+}
+
+/* ── 학습 전후 순위표 ─────────────────────────────────────────── */
+.ranks { display: flex; gap: 1.6em; align-items: stretch; }
+.rank {
+  flex: 1; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); padding: 1.3em 1.4em;
+}
+.rank__head {
+  font-size: 1.3em; font-weight: 700; color: var(--text-weak);
+  margin: 0 0 .7em;
+}
+.rank__row {
+  display: grid; grid-template-columns: 1.8em 1fr auto;
+  align-items: center; gap: .7em;
+  padding: .55em .2em; font-size: 1.35em;
+  border-bottom: 1px solid rgba(255,255,255,.04);
+  white-space: nowrap;
+}
+.rank__row:last-child { border-bottom: 0; }
+.rank__row i { color: var(--text-weak); font-style: normal; font-weight: 700; }
+.rank__row s {
+  color: var(--text-weak); text-decoration: none; font-size: .9em;
+  font-variant-numeric: tabular-nums;
+}
+.rank__row--down { color: var(--minus); }
+.rank__row--up { color: var(--plus); }
+.rank__row--target { background: rgba(229,100,77,.1); border-radius: 8px; }
+.learn-arrow { align-self: center; font-size: 2.6em; color: var(--brand); font-weight: 800; }
+
+/* ── 하단 진행바 (그리드 두 번째 행) ──────────────────────────── */
+#hud {
+  display: flex; align-items: center; gap: 1.2em;
+  padding: 0 5em 1.9em;
+}
+#track { flex: 1; height: .28em; background: var(--line); border-radius: 999px; overflow: hidden; }
+#fill { height: 100%; width: 0; background: var(--brand); transition: width .25s ease; }
+#count {
+  font-size: 1.15em; color: var(--text-weak);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+#count b { color: var(--text); }
+#hint { font-size: 1.05em; color: var(--text-weak); white-space: nowrap; }
+
+/* ── 화면 흐름 (쓰는 순서) ────────────────────────────────────── */
+.steps { display: grid; gap: .5em; }
+.step {
+  display: grid; grid-template-columns: 7em 11em 1fr;
+  align-items: center; gap: 1.4em;
+  background: var(--card); border: 1px solid var(--line);
+  border-left: .35em solid var(--line-hi);
+  border-radius: var(--radius); padding: .7em 1.4em;
+}
+.step--once { border-left-color: var(--accent); background: var(--card-hi); }
+.step__no {
+  font-size: 1.05em; font-weight: 800; letter-spacing: .08em;
+  color: var(--brand); white-space: nowrap;
+}
+.step--once .step__no { color: var(--accent); }
+.step__ttl { font-size: 1.35em; font-weight: 800; white-space: nowrap; }
+.step__desc { font-size: 1.12em; color: var(--text-sub); }
+
+/* ── 취향 월드컵 ─────────────────────────────────────────────── */
+.wc { display: flex; gap: 2.2em; align-items: center; }
+.wc__match { flex: 1.05; display: flex; align-items: center; gap: 1em; }
+.wc__card {
+  flex: 1; text-align: center; padding: 1.5em 1em;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.wc__card--win { border-color: var(--brand); background: var(--card-hi); }
+.wc__emoji { display: block; font-size: 3em; line-height: 1; }
+.wc__name { font-size: 1.5em; font-weight: 800; margin: .35em 0 0; white-space: nowrap; }
+.wc__vs { font-size: 1.4em; font-weight: 800; color: var(--text-weak); }
+.wc__side { flex: 1; }
+.seed { display: grid; gap: .55em; }
+.seed__row {
+  display: grid; grid-template-columns: 1fr auto;
+  align-items: center; gap: 1em;
+  background: var(--bg-sub); border: 1px solid var(--line);
+  border-radius: 10px; padding: .7em 1.1em; font-size: 1.3em;
+  white-space: nowrap;
+}
+.seed__val { font-weight: 800; color: var(--plus); font-variant-numeric: tabular-nums; }
+.seed__val--zero { color: var(--text-weak); }
+
+/* ── 오늘 상태 고르기 (S1) ───────────────────────────────────── */
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: .9em; }
+.opt {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 1em;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 1em 1.3em;
+}
+.opt b { font-size: 1.3em; font-weight: 700; white-space: nowrap; }
+.opt span { font-size: 1.1em; color: var(--text-sub); text-align: right; }
+.opt--hard { border-color: var(--minus); background: rgba(229,100,77,.09); }
+.opt--hard span { color: var(--minus); font-weight: 700; }
+
+/* ── 거부 이유 (S2b) ─────────────────────────────────────────── */
+.reasons { display: grid; gap: .7em; }
+.reason {
+  display: grid; grid-template-columns: 11em 1fr; align-items: center; gap: 1.4em;
+  background: var(--card); border: 1px solid var(--line);
+  border-left: .35em solid var(--brand-dim);
+  border-radius: var(--radius); padding: .95em 1.4em;
+}
+.reason__btn {
+  font-size: 1.25em; font-weight: 800; text-align: center;
+  padding: .35em .6em; border-radius: 999px;
+  background: var(--bg-sub); border: 1px solid var(--line-hi);
+  white-space: nowrap;
+}
+.reason__eff { font-size: 1.25em; color: var(--text-sub); line-height: 1.45; }
+.reason__eff b { color: var(--accent); font-weight: 700; }
+
+/* ── 취향 저장 ───────────────────────────────────────────────── */
+.json {
+  flex: 1.05; background: #100e0c; border: 1px solid var(--line);
+  border-radius: var(--radius-lg); padding: 1.3em 1.5em;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 1.05em; line-height: 1.8; white-space: nowrap; overflow: hidden;
+}
+.json .k { color: var(--accent); }
+.json .c { color: var(--text-weak); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="deck">
+    <div id="slides">
+
+    <!-- ① 표지 ─────────────────────────────────────────────── -->
+    <section class="slide cover">
+      <img class="cover__logo" src="../../odi-logo.png" alt="" onerror="this.remove()">
+      <h1>오늘 <span class="o">뭐 먹지?</span></h1>
+      <p class="cover__sub">고르면, 왜 그 집인지까지 알려 준다</p>
+      <div class="chips">
+        <span class="chip">취향 <b>월드컵</b>으로 시작</span>
+        <span class="chip">추천 1곳 + <b>점수 분해</b></span>
+        <span class="chip">누른 버튼을 <b>기억</b></span>
+      </div>
+    </section>
+
+    <!-- ② 개발 배경 ────────────────────────────────────── -->
+    <section class="slide slide--intro">
+      <p class="eyebrow">개발 배경</p>
+      <h2>갈 데가 <em>떠오르지 않는다</em></h2>
+      <p class="lead" style="max-width:none;margin-bottom:1.1em">12시. 배는 고픈데, 머릿속은 하얗다.</p>
+      <div class="cards">
+        <div class="card">
+          <span class="num num--scene">🍚</span>
+          <h3>떠오르지 않는다</h3>
+          <p>먹고 싶은 게 없는 게 아니다. 이름이 안 떠올라 <b style="color:var(--text)">"아무 데나요"</b> 로 끝난다.</p>
+        </div>
+        <div class="card">
+          <span class="num num--scene">✨</span>
+          <h3>센스 있고 싶다</h3>
+          <p>"여기 어떠세요?" 한마디로 분위기가 달라지는 자리가 있다.</p>
+        </div>
+        <div class="card">
+          <span class="num num--scene">🗺️</span>
+          <h3>지도는 나를 모른다</h3>
+          <p>별점순 · 거리순만 준다. 내가 뭘 못 먹는지도 모른다.</p>
+        </div>
+      </div>
+      <p class="note">매일 <b>나를 알아주지 않는 앱</b>과 씨름한다.
+        필요한 건 목록 100개가 아니라 <b>한 곳과 그 이유</b>다.</p>
+    </section>
+
+    <!-- ③ 쓰는 순서 ────────────────────────────────────────── -->
+    <section class="slide">
+      <p class="eyebrow">쓰는 순서</p>
+      <h2>화면 다섯 장으로 <em>한 바퀴</em></h2>
+      <div class="steps">
+        <div class="step step--once">
+          <span class="step__no">처음 1회</span>
+          <span class="step__ttl">취향 월드컵</span>
+          <span class="step__desc">8개 카테고리 토너먼트로 첫 취향을 심는다. 건너뛸 수 있다.</span>
+        </div>
+        <div class="step">
+          <span class="step__no">STEP 1</span>
+          <span class="step__ttl">오늘 상태</span>
+          <span class="step__desc">모드 · 숙취 · 이동수단 · 최대 이동시간 · 편식을 고른다.</span>
+        </div>
+        <div class="step">
+          <span class="step__no">STEP 2</span>
+          <span class="step__ttl">추천 한 곳</span>
+          <span class="step__desc">점수 분해와 대안 2곳. 싫으면 이유를 눌러 바로 다시 뽑는다.</span>
+        </div>
+        <div class="step">
+          <span class="step__no">STEP 3</span>
+          <span class="step__ttl">다녀와서 후기</span>
+          <span class="step__desc">맛과 웨이팅을 이모지로 두 번. 누르는 순간 저장된다.</span>
+        </div>
+        <div class="step">
+          <span class="step__no">STEP 4</span>
+          <span class="step__ttl">배운 것 확인</span>
+          <span class="step__desc">다음에 뽑을 때 순위가 어떻게 바뀌는지 그 자리에서 보여 준다.</span>
+        </div>
+      </div>
+      <p class="note">한 바퀴 돌 때마다 취향이 쌓인다. <b>다음에 열면 그 상태에서 시작한다.</b></p>
+    </section>
+
+    <!-- ④ 취향 월드컵 ──────────────────────────────────────── -->
+    <section class="slide">
+      <p class="eyebrow">처음 1회 · 취향 월드컵</p>
+      <h2>아무것도 모르는 채로 <em>추천하지 않는다</em></h2>
+      <div class="wc">
+        <div class="wc__match">
+          <div class="wc__card wc__card--win">
+            <span class="wc__emoji">🍚</span>
+            <p class="wc__name">한식</p>
+          </div>
+          <span class="wc__vs">VS</span>
+          <div class="wc__card">
+            <span class="wc__emoji">🍝</span>
+            <p class="wc__name">양식</p>
+          </div>
+        </div>
+        <div class="wc__side">
+          <div class="seed">
+            <div class="seed__row"><span>우승 — 한식</span><span class="seed__val">+20</span></div>
+            <div class="seed__row"><span>준우승 — 일식</span><span class="seed__val">+12</span></div>
+            <div class="seed__row"><span>나머지 6종</span><span class="seed__val seed__val--zero">0</span></div>
+          </div>
+          <p class="ac">이 값이 곧 <b style="color:var(--accent)">취향 일치 점수</b>의 출발점</p>
+        </div>
+      </div>
+      <p class="note">8강 → 4강 → 결승, <b>7판이면 끝난다.</b> 「나중에 할래요」로 건너뛰면 프로필을 건드리지 않고,
+        대신 거부 이유가 첫 신호를 대신한다.</p>
+    </section>
+
+    <!-- ⑤ 오늘 상태 고르기 ─────────────────────────────────── -->
+    <section class="slide">
+      <p class="eyebrow">STEP 1 · 오늘 상태</p>
+      <h2>고르는 건 <em>다섯 가지</em></h2>
+      <div class="opts">
+        <div class="opt"><b>모드</b><span>겁나배고픔 / 미식 / 도전</span></div>
+        <div class="opt"><b>숙취</b><span>해장 ×1.5 · 기름진 ×0.6</span></div>
+        <div class="opt"><b>이동수단</b><span>도보 / 자전거 / 자차</span></div>
+        <div class="opt"><b>최대 이동시간</b><span>5분 ~ 40분</span></div>
+        <div class="opt opt--hard"><b>편식</b><span>고른 건 후보에서 제거</span></div>
+        <div class="opt"><b>출발 위치</b><span>내 위치 또는 지역 선택</span></div>
+      </div>
+      <p class="note">모드는 <b>가중치를 바꾸고</b>, 편식·이동시간은 <b>후보를 지운다.</b>
+        같은 화면에서 고르지만 뒤에서 하는 일이 다르다.</p>
+    </section>
+
+    <!-- ⑥ 추천 + 점수 분해 ─────────────────────────────────── -->
+    <section class="slide">
+      <p class="eyebrow">STEP 2 · 추천</p>
+      <div class="split">
+        <div class="split__text">
+          <h2>한 곳과<br><em>그 이유</em>를 같이 준다</h2>
+          <p class="lead">항목별 점수를 그대로 펼친다.
+            <strong>이동시간 +62</strong> 가 1위를 만든 이유고,
+            대안 2곳은 몇 점 차이로 밀렸는지까지 보인다.</p>
+          <div class="chips">
+            <span class="chip">겁나배고픔 · 도보 10분 · <b>숙취 ON</b></span>
+          </div>
+        </div>
+        <div class="mock">
+          <span class="mock__badge">추천점수 122</span>
+          <p class="mock__name">산더미뼈해장국감자탕</p>
+          <p class="mock__meta">한식 · 감자탕 · 도보 1분 · 숙취 모드 ON</p>
+          <div class="bd">
+            <div class="bd__row"><span class="bd__label">취향 일치</span>
+              <span class="bd__track"><span class="bd__fill" style="width:18%"></span></span>
+              <span class="bd__val">+11</span></div>
+            <div class="bd__row"><span class="bd__label">이동시간</span>
+              <span class="bd__track"><span class="bd__fill" style="width:100%"></span></span>
+              <span class="bd__val">+62</span></div>
+            <div class="bd__row"><span class="bd__label">맛 평가</span>
+              <span class="bd__track"><span class="bd__fill bd__fill--y" style="width:18%"></span></span>
+              <span class="bd__val">+11</span></div>
+            <div class="bd__row"><span class="bd__label">다양성</span>
+              <span class="bd__track"><span class="bd__fill bd__fill--y" style="width:13%"></span></span>
+              <span class="bd__val">+8</span></div>
+            <div class="bd__row"><span class="bd__label">가격대</span>
+              <span class="bd__track"><span class="bd__fill" style="width:48%"></span></span>
+              <span class="bd__val">+30</span></div>
+          </div>
+          <div class="bd__total"><span>합계</span><span>122</span></div>
+          <div class="alts">
+            <div class="alt"><b>물총칼국수 만석공원점</b><span>대안 · 119점</span></div>
+            <div class="alt"><b>고궁누룽지백숙</b><span>대안 · 119점</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ⑦ 추천이 도는 길 ───────────────────────────────────── -->
+    <section class="slide">
+      <p class="eyebrow">버튼을 누르면 안에서</p>
+      <h2>세 단계, <em>섞지 않는다</em></h2>
+      <div class="pipe">
+        <div class="stage-row stage-row--filter">
+          <span class="stage-row__no">①</span>
+          <span class="stage-row__body"><b>하드필터</b>
+            <span>영업시간 · 이동시간 · 편식</span></span>
+          <span class="stage-row__what">후보를 없앤다</span>
+        </div>
+        <div class="stage-row stage-row--score">
+          <span class="stage-row__no">②</span>
+          <span class="stage-row__body"><b>점수</b>
+            <span>6항 × 모드 가중치 × 숙취 배수 — 학습한 취향이 여기로 들어온다</span></span>
+          <span class="stage-row__what">순위만 낮춘다</span>
+        </div>
+        <div class="stage-row stage-row--pick">
+          <span class="stage-row__no">③</span>
+          <span class="stage-row__body"><b>뽑기</b>
+            <span>상위 5곳에서 확률로 1곳 — 매번 같은 집만 나오지 않게</span></span>
+          <span class="stage-row__what">한 곳을 고른다</span>
+        </div>
+      </div>
+      <p class="note">후보를 <b>없애는 건 ①뿐이다.</b> ②와 합치면 갈 수 없는 집이 뽑힌다.</p>
+    </section>
+
+    <!-- ⑧ 편식 (핵심) ──────────────────────────────────────── -->
+    <section class="slide">
+      <p class="eyebrow">핵심 · 편식</p>
+      <h2>후보가 0곳이 되어도 <em>편식은 안 뚫린다</em></h2>
+      <div class="wall">
+        <div class="wall__list">
+          <div class="relax relax--ok">
+            <span class="relax__no">①</span>
+            <span class="relax__txt">이동시간 5분 → 15분</span>
+            <span class="relax__mark">✓</span>
+          </div>
+          <div class="relax relax--ok">
+            <span class="relax__no">②</span>
+            <span class="relax__txt">거부한 7가지 되돌리기</span>
+            <span class="relax__mark">✓</span>
+          </div>
+          <div class="relax relax--no">
+            <span class="relax__no">③</span>
+            <span class="relax__txt">편식 — 육류·고기 4곳</span>
+            <span class="relax__mark">✗</span>
+          </div>
+        </div>
+        <div class="wall__side">
+          <div class="blocker">
+            <div class="blocker__icon">🚫</div>
+            <b>끝까지 안 나온다</b>
+            <span>후보가 하나도 안 남으면 조건을 풀어 다시 찾지만,
+              편식만은 완화 목록에 아예 넣지 않는다.</span>
+          </div>
+        </div>
+      </div>
+      <p class="note">편식은 편의 조건이 아니라 <b>제약</b>이다 — 알레르기 · 종교 · 못 먹는 재료.<br>
+        실측: 45곳 → 조건을 조여 <b>0곳</b> → 완화 뒤 41곳, 육류·고기 4곳 <b>유출 0건</b>.</p>
+    </section>
+
+    <!-- ⑨ 거부 → 즉시 재추천 ───────────────────────────────── -->
+    <section class="slide">
+      <p class="eyebrow">STEP 2 · 마음에 안 들면</p>
+      <h2>「이건 싫어」 한 번이면 <em>바로 다시 뽑는다</em></h2>
+      <div class="reasons">
+        <div class="reason">
+          <span class="reason__btn">너무 멀어</span>
+          <span class="reason__eff">최대 이동시간을 <b>0.7배</b>로 줄이고 다시 추천 — 10분이면 7분.</span>
+        </div>
+        <div class="reason">
+          <span class="reason__btn">안 당겨</span>
+          <span class="reason__eff">그 <b>세부 카테고리</b>를 이번 세션에서 빼고, 카테고리 취향 <b>−6</b>.</span>
+        </div>
+        <div class="reason">
+          <span class="reason__btn">최근에 먹었어</span>
+          <span class="reason__eff">그 <b>카테고리 전체</b>를 이번 세션에서 빼고, 카테고리 취향 <b>−8</b>.</span>
+        </div>
+      </div>
+      <p class="note">가보지 않고 내린 판단이라 <b>약한 신호</b>다 — 가게 점수는 건드리지 않는다.</p>
+    </section>
+
+    <!-- ⑩ 후기 → 순위 변화 ─────────────────────────────────── -->
+    <section class="slide">
+      <p class="eyebrow">STEP 3–4 · 다녀온 뒤</p>
+      <h2>누른 버튼이 <em>다음 순위를 바꾼다</em></h2>
+      <div class="ranks">
+        <div class="rank">
+          <p class="rank__head">피드백 전</p>
+          <div class="rank__row"><i>1</i><span>산더미뼈해장국감자탕</span><s>122</s></div>
+          <div class="rank__row rank__row--target"><i>2</i><span>물총칼국수 만석공원점</span><s>119</s></div>
+          <div class="rank__row"><i>3</i><span>고궁누룽지백숙</span><s>119</s></div>
+          <div class="rank__row"><i>4</i><span>파크포크</span><s>115</s></div>
+        </div>
+        <div class="learn-arrow">→</div>
+        <div class="rank">
+          <p class="rank__head">🤮 + 🔴 누른 뒤</p>
+          <div class="rank__row"><i>1</i><span>산더미뼈해장국감자탕</span><s>121</s></div>
+          <div class="rank__row rank__row--up"><i>2</i><span>고궁누룽지백숙</span><s>118</s></div>
+          <div class="rank__row rank__row--up"><i>3</i><span>파크포크</span><s>114</s></div>
+          <div class="rank__row rank__row--down rank__row--target"><i>4</i><span>물총칼국수 만석공원점</span><s>112</s></div>
+        </div>
+      </div>
+      <p class="note">가본 뒤 판단이라 <b>강한 신호</b> — 가게 <b>−20</b> · 웨이팅 <b>−8</b> · 카테고리 <b>−5</b>. <b>밀려날 뿐</b> 지워지지 않는다.</p>
+    </section>
+
+    <!-- ⑪ 취향 저장 ────────────────────────────────────────── -->
+    <section class="slide">
+      <p class="eyebrow">저장</p>
+      <h2>취향은 <em>내 브라우저에만</em> 남는다</h2>
+      <div class="split">
+        <div class="json">
+          <div><span class="c">localStorage["jeommechu:profile"]</span></div>
+          <div>{</div>
+          <div>&nbsp;&nbsp;<span class="k">categoryWeights</span>: { 한식: 24, 양식: -6 },</div>
+          <div>&nbsp;&nbsp;<span class="k">storeWeights</span>: { s_012: -20, s_031: 12 },</div>
+          <div>&nbsp;&nbsp;<span class="k">dislikedSubCategories</span>: ["육류·고기"],</div>
+          <div>&nbsp;&nbsp;<span class="k">visitHistory</span>: [ … 방문 8건 ],</div>
+          <div>&nbsp;&nbsp;<span class="k">worldcupDone</span>: true</div>
+          <div>}</div>
+        </div>
+        <div class="split__text">
+          <p class="lead">버튼을 누른 <strong>그 순간 저장</strong>된다.
+            새로고침해도, 창을 닫았다 열어도 남는다.</p>
+          <div class="chips" style="flex-direction:column;align-items:flex-start">
+            <span class="chip">서버로 <b>안 나간다</b> — 계정도 로그인도 없다</span>
+            <span class="chip">가게 가중치는 <b>±60</b>에서 멈춘다</span>
+            <span class="chip">「전체 초기화」로 <b>한 번에 지운다</b></span>
+          </div>
+        </div>
+      </div>
+      <p class="note">한 번 크게 누른 걸로 순위가 영영 뒤집히지 않게 <b>상한을 둔다.</b>
+        오래 쓸수록 취향이 굳지, 튀지 않는다.</p>
+    </section>
+
+    <!-- ⑫ 데이터 ───────────────────────────────────────────── -->
+    <section class="slide">
+      <p class="eyebrow">데이터</p>
+      <h2>빈 칸은 <em>LLM이 채운다</em></h2>
+      <div class="split" style="align-items:stretch;gap:1.8em">
+        <div class="vs__col vs__col--live" style="flex:1">
+          <p class="vs__tag">카카오맵 — 내 위치 주변</p>
+          <p class="vs__big">실시간 45<small>곳</small></p>
+          <div class="place"><b>산더미뼈해장국감자탕</b><span>도보 1분</span></div>
+          <div class="place"><b>파크포크</b><span>도보 2분</span></div>
+          <div class="place"><b>만석쌈밥맛집</b><span>도보 4분</span></div>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;justify-content:center">
+          <table class="tagtab" style="margin-bottom:1.1em">
+            <tr><th>가게</th><th>카카오</th><th>태깅 후</th></tr>
+            <tr><td>산더미뼈해장국감자탕</td><td class="was">태그 없음</td><td><b>해장</b></td></tr>
+            <tr><td>깡삼겹</td><td class="was">태그 없음</td><td><b>기름진</b></td></tr>
+          </table>
+          <p class="lead" style="margin:0;font-size:1.3em">카카오는 「해장」·「기름진」 같은 태그를 안 준다.
+            이 태그가 있어야 <strong>숙취 모드</strong>가 걸린다.</p>
+        </div>
+      </div>
+      <p class="note">API 키는 <b>서버까지만</b> 간다. 검색이 실패하면 <b>목데이터 48곳으로 조용히 되돌아간다.</b></p>
+    </section>
+
+    </div><!-- /#slides -->
+
+    <!-- 하단 진행바 -->
+    <div id="hud">
+      <span id="count"><b>1</b> / 12</span>
+      <span id="track"><span id="fill"></span></span>
+      <span id="hint">← → 이동 · F 전체화면</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const fill  = document.getElementById('fill');
+  const count = document.getElementById('count');
+  let i = 0;
+
+  function show(next) {
+    const n = Math.max(0, Math.min(slides.length - 1, next));
+    slides.forEach((s) => s.classList.remove('is-active'));
+    i = n;
+    // 클래스를 뗐다 다시 붙이므로, 되돌아와도 편식 애니메이션이 처음부터 재생된다.
+    void slides[i].offsetWidth;
+    slides[i].classList.add('is-active');
+    fill.style.width = ((i + 1) / slides.length * 100) + '%';
+    count.innerHTML = '<b>' + (i + 1) + '</b> / ' + slides.length;
+    history.replaceState(null, '', '#p' + (i + 1));
+  }
+
+  document.addEventListener('keydown', (e) => {
+    switch (e.key) {
+      case 'ArrowRight': case 'ArrowDown': case ' ': case 'PageDown': case 'Enter':
+        e.preventDefault(); show(i + 1); break;
+      case 'ArrowLeft': case 'ArrowUp': case 'PageUp': case 'Backspace':
+        e.preventDefault(); show(i - 1); break;
+      case 'Home': show(0); break;
+      case 'End':  show(slides.length - 1); break;
+      case 'f': case 'F':
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen();
+        break;
+      default:
+        if (/^[1-9]$/.test(e.key)) show(Number(e.key) - 1);
+    }
+  });
+
+  // 클릭: 왼쪽 1/4 은 뒤로, 나머지는 앞으로.
+  document.getElementById('stage').addEventListener('click', (e) => {
+    show(e.clientX < window.innerWidth / 4 ? i - 1 : i + 1);
+  });
+
+  // 스와이프
+  let x0 = null;
+  document.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    if (Math.abs(dx) > 40) show(dx < 0 ? i + 1 : i - 1);
+    x0 = null;
+  }, { passive: true });
+
+  const from = /^#p(\d+)$/.exec(location.hash);
+  show(from ? Number(from[1]) - 1 : 0);
+})();
+</script>
+</body>
+</html>
