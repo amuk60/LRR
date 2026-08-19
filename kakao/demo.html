@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<title>kakao/ 실험 데모 — 카카오맵 주변 음식점 검색</title>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+  label { display: block; margin-top: .75rem; }
+  input, select { padding: .3rem; }
+  #result-list { margin-top: 1rem; }
+  .card { border: 1px solid #ccc; border-radius: 6px; padding: .6rem .8rem; margin-bottom: .5rem; }
+  .error { color: #c0392b; }
+  .empty { color: #888; }
+</style>
+</head>
+<body>
+  <h1>kakao/ 실험 데모</h1>
+  <p>본선 파이프라인과 연결되어 있지 않은 독립 실험입니다. 반드시 <code>http://localhost:8000</code>에서 열어야 합니다.</p>
+
+  <label>위도 <input id="lat" type="number" step="0.000001" placeholder="예: 37.5" /></label>
+  <label>경도 <input id="lng" type="number" step="0.000001" placeholder="예: 127.0" /></label>
+  <label>이동수단
+    <select id="transport">
+      <option value="walk">도보</option>
+      <option value="bike">자전거</option>
+      <option value="car">자동차</option>
+    </select>
+  </label>
+  <label>검색 반경(m) <input id="radius" type="number" value="1000" /></label>
+  <button id="search-btn">검색</button>
+
+  <div id="result-list"></div>
+
+  <script type="module">
+    import { KAKAO_JS_KEY } from './config.local.js';
+    import { searchNearbyRestaurants } from './places.js';
+    import { haversineKm, estimateMinutes } from '../travel/distance.js';
+
+    const sdkReady = new Promise((resolve, reject) => {
+      const sdkScript = document.createElement('script');
+      sdkScript.src = `//dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_JS_KEY}&libraries=services&autoload=false`;
+      sdkScript.onload = () => window.kakao.maps.load(resolve);
+      sdkScript.onerror = () => reject(new Error('카카오맵 SDK 로드 실패 — 키/도메인 등록을 확인하세요.'));
+      document.head.appendChild(sdkScript);
+    });
+
+    function renderError(message) {
+      document.getElementById('result-list').innerHTML = `<p class="error">${message}</p>`;
+    }
+
+    function renderResults(restaurants, userLat, userLng, transport) {
+      const list = document.getElementById('result-list');
+      if (restaurants.length === 0) {
+        list.innerHTML = '<p class="empty">후보 0곳</p>';
+        return;
+      }
+      const withMinutes = restaurants
+        .map((r) => ({
+          ...r,
+          estimated_minutes: estimateMinutes(haversineKm(userLat, userLng, r.lat, r.lng), transport),
+        }))
+        .sort((a, b) => a.estimated_minutes - b.estimated_minutes);
+
+      list.innerHTML = withMinutes
+        .map(
+          (r) => `<div class="card">
+            <strong>${r.name}</strong> (${r.sub_category})<br/>
+            ${r.address}<br/>
+            예상 이동시간: 약 ${Math.round(r.estimated_minutes)}분
+          </div>`
+        )
+        .join('');
+    }
+
+    document.getElementById('search-btn').addEventListener('click', () => {
+      const lat = Number(document.getElementById('lat').value);
+      const lng = Number(document.getElementById('lng').value);
+      const transport = document.getElementById('transport').value;
+      const radius = Number(document.getElementById('radius').value);
+
+      if (!lat || !lng) {
+        renderError('위도/경도를 입력하세요.');
+        return;
+      }
+
+      sdkReady
+        .then(() => searchNearbyRestaurants(lat, lng, radius))
+        .then((restaurants) => renderResults(restaurants, lat, lng, transport))
+        .catch((err) => renderError(err.message));
+    });
+  </script>
+</body>
+</html>

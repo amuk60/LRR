@@ -11,3 +11,6 @@ __pycache__/
 
 # 배포용 ZIP (카톡 교환물은 저장소에 남기지 않는다)
 *.zip
+
+# 카카오맵 API 키 (개인 키, 절대 커밋하지 않는다)
+kakao/config.local.js

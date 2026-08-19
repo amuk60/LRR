@@ -21,8 +21,8 @@ from pathlib import Path
 # ─────────────────────────────────────────────
 # 이 두 줄만 각자 고친다  (폴더 이름은 OWNERS.md 참고)
 # restaurants | travel | score | pick | taste | shared
-MY_FOLDER = "shared"       # 내가 소유한 폴더 이름
-MY_NAME = "이름없음"        # 내 이름 (쪽지에 적힌다)
+MY_FOLDER = "travel"       # 내가 소유한 폴더 이름
+MY_NAME = "최용석"        # 내 이름 (쪽지에 적힌다)
 # 통합자는 MY_FOLDER = "*" 로 두면 모든 수정이 기록된다 → 그게 통합 리포트다
 # ─────────────────────────────────────────────
 
