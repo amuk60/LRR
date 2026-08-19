@@ -21,8 +21,8 @@ from pathlib import Path
 # ─────────────────────────────────────────────
 # 이 두 줄만 각자 고친다  (폴더 이름은 OWNERS.md 참고)
 # restaurants | travel | score | pick | taste | shared
-MY_FOLDER = "travel"       # 내가 소유한 폴더 이름
-MY_NAME = "최용석"        # 내 이름 (쪽지에 적힌다)
+MY_FOLDER = "shared"       # 내가 소유한 폴더 이름
+MY_NAME = "이름없음"        # 내 이름 (쪽지에 적힌다)
 # 통합자는 MY_FOLDER = "*" 로 두면 모든 수정이 기록된다 → 그게 통합 리포트다
 # ─────────────────────────────────────────────
 
@@ -44,6 +44,15 @@ def main():
     # stderr 는 Claude 가 읽는 통로이므로 UTF-8 로 못 박는다.
     try:
         sys.stderr.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
+    # stdin 도 똑같이 UTF-8 로 못 박는다. Claude 가 보내는 JSON 은 UTF-8 인데
+    # cp949 로 읽으면 경로의 한글("바탕 화면", "작업")이 깨진 채로 파싱된다.
+    # 예외가 안 나서 더 나쁘다 - relative_to() 가 조용히 ValueError 를 내고
+    # 이 훅이 아무 일도 안 한 것처럼 exit 0 으로 빠져나간다.
+    try:
+        sys.stdin.reconfigure(encoding="utf-8")
     except Exception:
         pass
 
