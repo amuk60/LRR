@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>taste 데모 — 눌린 버튼으로 취향 배우기</title>
+<style>
+  body { font-family: -apple-system, "Malgun Gothic", sans-serif; margin: 20px; }
+  h1 { font-size: 18px; }
+  .toolbar { margin: 12px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  button { padding: 6px 12px; cursor: pointer; }
+  .pre button { background: #eef3ff; }
+  .post button { background: #fff4ee; }
+  pre { background: #f7f7f7; border: 1px solid #ccc; padding: 10px; max-height: 240px; overflow: auto; }
+  #log { background: #111; color: #0f0; padding: 10px; max-height: 300px; overflow: auto; font-size: 12px; }
+  #log div { border-bottom: 1px solid #333; padding: 4px 0; }
+</style>
+</head>
+<body>
+  <h1>taste 데모 — 사전/사후 신호 · 클램프 · 월드컵 시드</h1>
+
+  <section>
+    <p>테스트 대상: 가게 <code>r001</code>(한식·국밥집 정든, sub_category=국밥)</p>
+    <div class="toolbar pre">
+      <button id="btn-too-far">거부: 너무 멀어</button>
+      <button id="btn-not-today">거부: 안 당겨</button>
+      <button id="btn-ate-recently">거부: 최근에 먹었어</button>
+    </div>
+    <div class="toolbar post">
+      <button id="btn-tasty">😋 맛있었다</button>
+      <button id="btn-bad">🤮 별로였다</button>
+      <button id="btn-wait-green">🟢 웨이팅 짧음</button>
+      <button id="btn-wait-red">🔴 웨이팅 김</button>
+    </div>
+    <div class="toolbar">
+      <button id="btn-worldcup">월드컵 완료(한식 1위 · 중식 2위)</button>
+      <button id="btn-reset">초기화</button>
+    </div>
+  </section>
+
+  <section>
+    <h2 style="font-size:15px;">현재 Profile</h2>
+    <pre id="profile-json"></pre>
+  </section>
+
+  <section>
+    <h2 style="font-size:15px;">갱신 전후 diff 로그</h2>
+    <div id="log"></div>
+  </section>
+
+  <script type="module">
+    import { loadProfile, saveProfile, resetAll } from '../restaurants/storage.js';
+    import { applyPreSignal, applyPostSignal, seedFromWorldcup } from './learning.js';
+
+    const STORE_ID = 'r001';
+    const CATEGORY = '한식';
+    const SUB_CATEGORY = '국밥';
+    const SESSION_MAX_MINUTES = 20;
+
+    function renderProfile() {
+      document.getElementById('profile-json').textContent = JSON.stringify(loadProfile(), null, 2);
+    }
+
+    function logLine(text) {
+      const log = document.getElementById('log');
+      const div = document.createElement('div');
+      div.textContent = text;
+      log.prepend(div);
+    }
+
+    function diffWeights(before, after) {
+      const parts = [];
+      const storeBefore = before.storeWeights[STORE_ID] ?? 0;
+      const storeAfter = after.storeWeights[STORE_ID] ?? 0;
+      if (storeBefore !== storeAfter) parts.push(`store[${STORE_ID}] ${storeBefore} → ${storeAfter}`);
+      const catBefore = before.categoryWeights[CATEGORY] ?? 0;
+      const catAfter = after.categoryWeights[CATEGORY] ?? 0;
+      if (catBefore !== catAfter) parts.push(`category[${CATEGORY}] ${catBefore} → ${catAfter}`);
+      return parts.length ? parts.join(', ') : '(가중치 변화 없음)';
+    }
+
+    function runPreSignal(reason, label) {
+      const before = loadProfile();
+      const target = reason === 'too_far'
+        ? { maxMinutes: SESSION_MAX_MINUTES }
+        : { category: CATEGORY, subCategory: SUB_CATEGORY };
+      const { profile: after, sessionEffects } = applyPreSignal(before, reason, target);
+      saveProfile(after);
+      logLine(`[${label}] ${diffWeights(before, after)} | 세션 효과: ${JSON.stringify(sessionEffects)}`);
+      renderProfile();
+    }
+
+    function runPostSignal(feedback, label) {
+      const before = loadProfile();
+      const after = applyPostSignal(before, STORE_ID, CATEGORY, feedback);
+      saveProfile(after);
+      logLine(`[${label}] ${diffWeights(before, after)}`);
+      renderProfile();
+    }
+
+    document.getElementById('btn-too-far').addEventListener('click', () => runPreSignal('too_far', '너무 멀어'));
+    document.getElementById('btn-not-today').addEventListener('click', () => runPreSignal('not_today', '안 당겨'));
+    document.getElementById('btn-ate-recently').addEventListener('click', () => runPreSignal('ate_recently', '최근에 먹었어'));
+
+    document.getElementById('btn-tasty').addEventListener('click', () => runPostSignal('tasty', '😋 맛있었다'));
+    document.getElementById('btn-bad').addEventListener('click', () => runPostSignal('bad', '🤮 별로였다'));
+    document.getElementById('btn-wait-green').addEventListener('click', () => runPostSignal('wait_green', '🟢 웨이팅 짧음'));
+    document.getElementById('btn-wait-red').addEventListener('click', () => runPostSignal('wait_red', '🔴 웨이팅 김'));
+
+    document.getElementById('btn-worldcup').addEventListener('click', () => {
+      const before = loadProfile();
+      const after = seedFromWorldcup(before, [CATEGORY, '중식']);
+      saveProfile(after);
+      logLine(`[월드컵 완료] ${diffWeights(before, after)}, worldcupDone ${before.worldcupDone} → ${after.worldcupDone}`);
+      renderProfile();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      resetAll();
+      logLine('[초기화]');
+      renderProfile();
+    });
+
+    renderProfile();
+  </script>
+</body>
+</html>
