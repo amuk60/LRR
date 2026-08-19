@@ -54,12 +54,25 @@
 | 모드 이름 | `'hungry'` `'gourmet'` `'challenge'` (겁나배고픔/미식/도전) | C | B, D, F |
 | 뽑기 | `rankAndPick(scored, k, rngSeed)` → `{picked, alternatives, top}` | D | F |
 | 완화 제안 | `suggestRelaxation(ctx)` → `[{step, newCtx}]` — **편식은 절대 포함하지 않는다** | D | F |
-| 사전 신호 | `applyPreSignal(profile, reason, target)` — `reason`은 `'too_far'\|'not_today'\|'ate_recently'` | E | F |
-| 사후 신호 | `applyPostSignal(profile, storeId, category, feedback)` — `feedback`은 `'tasty'\|'bad'\|'wait_green'\|'wait_red'` | E | F |
+| 사전 신호 | `applyPreSignal(profile, reason, target)` → `{profile, sessionEffects}` — `reason`은 `'too_far'\|'not_today'\|'ate_recently'` | E | F |
+| 사후 신호 | `applyPostSignal(profile, storeId, category, feedback)` → **새 Profile** — `feedback`은 `'tasty'\|'bad'\|'wait_green'\|'wait_red'` | E | F |
+| 월드컵 시드 | `seedFromWorldcup(profile, winnerCategories)` → **새 Profile** | E | F |
 | 가게 가중치 범위 | 항상 `[-60, +60]` 클램프 | E | C |
 | 점수에 쓰는 태그 | `해장`, `기름진` **둘뿐** | A | C |
 
 **바꾸는 순서:** 카톡에 제안 → 관련 담당자 OK → 통합자가 이 표와 `plan.md` 갱신 → 배포판 반영 → 그다음에 코드 고침.
+
+> **`taste/learning.js` 세 함수는 원본 profile 을 고치지 않는다.** 새 profile 을 만들어 돌려준다.
+> 반환값을 안 받으면 학습이 통째로 사라진다 — 이게 제일 조용하게 터지는 버그다.
+>
+> ```js
+> profile = applyPostSignal(profile, storeId, category, 'bad');   // ○ 받아서 덮어쓴다
+> applyPostSignal(profile, storeId, category, 'bad');             // ✕ 아무 일도 안 일어난다
+> ```
+>
+> `applyPreSignal` 만 `{profile, sessionEffects}` 를 준다. `sessionEffects` 는 저장하지 않고
+> 이번 세션에서만 쓰는 값이다 — `maxMinutes` / `excludeCategory` / `excludeSubCategory` 중 하나와,
+> 화면에 그대로 띄울 `message` 한 줄이 들어 있다.
 
 ## 절대 안 바뀌는 것 (스펙에서 온 제약)
 

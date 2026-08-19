@@ -216,9 +216,15 @@ export function rankAndPick(scoredCandidates, k, rngSeed)
 export function suggestRelaxation(ctx) /* : {step:string, newCtx:FilterCtx}[] */ {}
 
 // taste/learning.js
-export function applyPreSignal(profile, reason /* 'too_far'|'not_today'|'ate_recently' */, target) {}
-export function applyPostSignal(profile, storeId, category, feedback /* 'tasty'|'bad'|'wait_green'|'wait_red' */) {}
-export function seedFromWorldcup(profile, winnerCategories) {}
+// ★ 아래 세 함수는 원본 profile 을 고치지 않는다. 새 profile 을 만들어 반환한다.
+//   반환값을 안 받으면 학습이 통째로 사라진다.
+/** @typedef {{maxMinutes?:number, excludeCategory?:string, excludeSubCategory?:string,
+ *  message:string}} SessionEffects — 저장하지 않고 이번 세션에만 쓰는 값 + 화면에 띄울 1줄 */
+export function applyPreSignal(profile, reason /* 'too_far'|'not_today'|'ate_recently' */, target)
+  /* : {profile: Profile, sessionEffects: SessionEffects} */ {}
+export function applyPostSignal(profile, storeId, category, feedback /* 'tasty'|'bad'|'wait_green'|'wait_red' */)
+  /* : Profile */ {}
+export function seedFromWorldcup(profile, winnerCategories) /* : Profile */ {}
 export function clamp(w) { return Math.max(-60, Math.min(60, w)); }
 ```
 
